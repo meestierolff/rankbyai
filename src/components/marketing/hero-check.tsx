@@ -287,12 +287,14 @@ function CheckResult({ summary: s, packsOpen }: { summary: CheckSummary; packsOp
             <div className="grid gap-[6px]" style={{ gridTemplateColumns: `repeat(${s.n}, 74px)` }} role="img" aria-label={`Grid of ${s.cells.length} points: how many assistants named the business at each point, and its Maps rank there`}>
               {s.cells.map((c) => (
                 <div key={`${c.row}-${c.col}`} className={`flex h-[60px] flex-col items-center justify-center rounded-[10px] font-mono text-[12px] leading-tight whitespace-nowrap ${cellTone(c.named, c.answered)}`}>
-                  <span className="text-[15px] font-semibold">{c.answered ? `${c.named}/${c.answered}` : "—"}</span>
-                  <span className="opacity-80">{c.mapsDone ? (c.mapsRank ? `Maps #${c.mapsRank}` : "Maps 20+") : ""}</span>
+                  {c.answered ? <span className="text-[15px] font-semibold">{c.named}/{c.answered}</span> : null}
+                  <span className={c.answered ? "opacity-80" : "text-[13px]"}>{c.mapsDone ? (c.mapsRank ? `Maps #${c.mapsRank}` : "Maps 20+") : c.answered ? "" : "no results"}</span>
                 </div>
               ))}
             </div>
-            <figcaption className="max-w-[200px] text-center text-[12px] leading-[1.45] text-lp-dim">North at the top. Assistants that named it at each point; the middle is the business.</figcaption>
+            <figcaption className="max-w-[220px] text-center text-[12px] leading-[1.45] text-lp-dim">
+              {s.engines.length ? "North at the top. Assistants that named it at each point, and its Maps rank there; the middle is the business." : "North at the top. Its Google Maps rank at each point; the middle is the business."}
+            </figcaption>
           </figure>
         ) : null}
       </div>

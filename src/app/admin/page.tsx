@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { AppShell, ShellSkeleton } from "@/components/app/app-shell";
 import { PageHeader, Panel, StatTile, StatusChip, fmtDateTime, fmtUsd } from "@/components/app/ui";
 import { requireAdmin } from "@/lib/auth";
+import { ConciergeForm } from "./concierge-form";
 import { costEnv } from "@/lib/env";
 import { fmtPrice } from "@/lib/ladder";
 import { fetchOfferFresh } from "@/lib/offer";
@@ -27,7 +28,7 @@ async function Admin() {
   const admin = dbAdmin();
   const env = costEnv.get();
   const since = hoursAgoIso(24);
-  const funnelSince = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
+  const funnelSince = hoursAgoIso(30 * 24).slice(0, 10);
   const [{ data: spendRows }, offer, { data: orders }, { data: failed }, { count: freeToday }, { count: queued }, { data: funnelRows }] = await Promise.all([
     admin.rpc("house_spend"),
     fetchOfferFresh(),
@@ -91,6 +92,13 @@ async function Admin() {
         <p className="mt-3 mb-0 text-[13px] leading-normal text-dim">
           One row per action from funnel_events (unique per action, written by the server). utm_source is the first-touch campaign: visitors in the EU and UK are counted under (none) unless they accepted analytics. SQL: <code className="font-mono">select * from funnel_daily order by day desc</code>.
         </p>
+      </Panel>
+
+      <Panel title="Concierge: brand a report for a prospect" className="mt-6">
+        <p className="mt-0 mb-4 text-[14px] leading-normal text-muted-foreground">
+          Run the report on your own account first (Prospects, named mode, 10-mile area by default), then paste its link here. You get a new link with the agency&apos;s name, colour, website and logo and no RankbyAI marks, plus its pitch image, to attach to a DM. The original link and your workspace branding do not change.
+        </p>
+        <ConciergeForm />
       </Panel>
 
       <Panel title="Orders" className="mt-6">

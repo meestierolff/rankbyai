@@ -23,7 +23,7 @@ export default function TermsPage() {
     <ProsePage
       eyebrow="Legal"
       title="Terms of Service"
-      updated="20 November 2026"
+      updated="29 November 2026"
       intro="These terms are the agreement between you and the operator of RankbyAI. They are written in plain English. By creating an account or buying, you agree to them."
     >
       <h2>1. Who we are</h2>

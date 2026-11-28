@@ -13,6 +13,7 @@ const PRODUCT_LINKS = [
   { href: "/free-check", label: "Free AI visibility check" },
   { href: "/ai-visibility-tracker", label: "AI visibility tracker" },
   { href: "/docs/api", label: "API docs" },
+  { href: "/roadmap", label: "Changelog and roadmap" },
   { href: "/ai", label: "AI by city" },
   { href: "/llms.txt", label: "llms.txt" },
 ];

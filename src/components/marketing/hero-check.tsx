@@ -217,7 +217,7 @@ export function HeroCheck({ turnstileSiteKey, open, packsOpen }: { turnstileSite
           {error} {existing ? <Link href="/free-check" className="text-lp-fg underline underline-offset-2">See your result</Link> : null}
         </p>
       ) : null}
-      <p className="m-0 text-[13px] leading-[1.55] text-lp-dim">
+      <p className="m-0 text-[13.5px] leading-[1.55] text-[#d9cfc4]">
         Free, no sign-up, no card. 9 points across the area, on three AI assistants and Google Maps, in about a minute. One free check per person.
       </p>
     </form>
@@ -241,7 +241,7 @@ function CheckResult({ summary: s, packsOpen }: { summary: CheckSummary; packsOp
       <CheckShown />
       <div className="flex flex-col gap-3">
         <span className="font-mono text-[12px] tracking-[0.12em] text-lp-accent-text uppercase">Free check · {s.business.name} · {area}</span>
-        <h2 id="check-h" className="m-0 text-[clamp(22px,2.8vw,32px)] leading-[1.2] font-semibold tracking-[-0.02em] text-pretty">{s.headline}</h2>
+        <h2 id="check-h" className="m-0 text-[clamp(19px,2.1vw,24px)] leading-[1.35] font-semibold tracking-[-0.015em] text-pretty">{s.headline}</h2>
       </div>
 
       <div className="grid grid-cols-1 gap-6 md:grid-cols-[1fr_auto]">
@@ -284,9 +284,9 @@ function CheckResult({ summary: s, packsOpen }: { summary: CheckSummary; packsOp
 
         {s.cells.length > 1 ? (
           <figure className="m-0 flex flex-col items-center gap-2">
-            <div className="grid gap-[6px]" style={{ gridTemplateColumns: `repeat(${s.n}, 56px)` }} role="img" aria-label={`Grid of ${s.cells.length} points: how many assistants named the business at each point, and its Maps rank there`}>
+            <div className="grid gap-[6px]" style={{ gridTemplateColumns: `repeat(${s.n}, 74px)` }} role="img" aria-label={`Grid of ${s.cells.length} points: how many assistants named the business at each point, and its Maps rank there`}>
               {s.cells.map((c) => (
-                <div key={`${c.row}-${c.col}`} className={`flex h-[56px] flex-col items-center justify-center rounded-[10px] font-mono text-[12px] leading-tight ${cellTone(c.named, c.answered)}`}>
+                <div key={`${c.row}-${c.col}`} className={`flex h-[60px] flex-col items-center justify-center rounded-[10px] font-mono text-[12px] leading-tight whitespace-nowrap ${cellTone(c.named, c.answered)}`}>
                   <span className="text-[15px] font-semibold">{c.answered ? `${c.named}/${c.answered}` : "—"}</span>
                   <span className="opacity-80">{c.mapsDone ? (c.mapsRank ? `Maps #${c.mapsRank}` : "Maps 20+") : ""}</span>
                 </div>
@@ -311,7 +311,7 @@ function CheckResult({ summary: s, packsOpen }: { summary: CheckSummary; packsOp
           ) : null}
         </div>
         <p className="m-0 text-[13px] leading-[1.55] text-lp-dim">
-          {packsOpen ? `The full grid: 25 points on each assistant and 49 Google Maps points, from ${pack.credits} credits that also run your next grids and audits. ` : ""}
+          {packsOpen ? `The full grid checks 25 points on each assistant and 49 on Google Maps, on our API keys. It uses 4 of the ${pack.credits} credits; the rest run your next grids and audits. ` : ""}
           AI answers vary between runs, places and time; this is one observation.{" "}
           <Link href="/free-check" className="text-lp-muted underline underline-offset-2">See every answer and the map</Link>
         </p>

@@ -142,6 +142,9 @@ async function buildReportView(report: any): Promise<ReportView | null> {
   }
 
   const lifetime = ws?.plan === "lifetime";
+  // A link branded for one recipient (the operator's concierge reports, /admin): its own brand fields
+  // replace the workspace's on this link only. Validated again here, like the workspace fields.
+  const override = lifetime ? conciergeBrand(report.data?.brand_override) : null;
   let logoUrl: string | null = null;
   // Brand fields are owner-editable, so they are validated again here, at the point of use:
   // the logo must live in the workspace's own folder and the website must be a plain http(s) link.
@@ -153,7 +156,7 @@ async function buildReportView(report: any): Promise<ReportView | null> {
     watermark: report.watermark,
     business: { name: business.name, city: business.city, region: business.region, category: business.primary_category, country: normalizeCountry(business.country), lat: businessAt?.lat ?? null, lng: businessAt?.lng ?? null, website: safeHttpUrl(business.website), language: languageName(businessLanguage(business)) },
     // White-label applies to paid workspaces only; a free check always carries RankbyAI branding.
-    brand: {
+    brand: override ?? {
       name: lifetime ? (ws?.brand_name ?? null) : null,
       logoUrl,
       color: lifetime && /^#[0-9a-f]{6}$/i.test(String(ws?.brand_color_hex ?? "")) ? String(ws!.brand_color_hex) : null,
@@ -166,5 +169,21 @@ async function buildReportView(report: any): Promise<ReportView | null> {
     maps,
     audit,
     updatedAt: [aiScan?.created_at, mapsScan?.created_at, report.updated_at].filter(Boolean).sort().reverse()[0] as string,
+  };
+}
+
+/** The brand fields stored on one concierge link, checked at the point of use; null when absent or invalid. */
+export function conciergeBrand(raw: unknown): ReportView["brand"] | null {
+  if (!raw || typeof raw !== "object") return null;
+  const b = raw as Record<string, unknown>;
+  const name = typeof b.name === "string" ? b.name.trim().slice(0, 80) : "";
+  if (!name) return null;
+  const logo = typeof b.logo_url === "string" && /^https:\/\/[^\s"'<>]+$/i.test(b.logo_url) ? b.logo_url : null;
+  return {
+    name,
+    logoUrl: logo,
+    color: typeof b.color === "string" && /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : null,
+    website: typeof b.website === "string" ? safeHttpUrl(b.website) : null,
+    hideRankbyai: true,
   };
 }

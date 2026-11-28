@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { err, json, requireOwner, withSession } from "@/lib/api";
 import { captureServer } from "@/lib/analytics-server";
+import { attributionForWorkspace, recordEvent } from "@/lib/events";
 import { deleteCredential, saveCredential } from "@/lib/keys";
 
 const Save = z.discriminatedUnion("provider", [
@@ -20,6 +21,8 @@ export async function POST(request: Request) {
     if (!parsed.success) return err(400, "invalid_body", "Enter the key (or the DataForSEO login and password).");
     const result = await saveCredential(ctx.workspace.id, parsed.data);
     await captureServer("key_saved", ctx.workspace.id, { provider: parsed.data.provider, valid: result.ok });
+    // The funnel step is the workspace's first working key, once per workspace.
+    if (result.ok) await recordEvent("keys_connected", { key: ctx.workspace.id, workspaceId: ctx.workspace.id, plan: ctx.workspace.plan, attribution: await attributionForWorkspace(ctx.workspace.id), headers: request.headers, props: { provider: parsed.data.provider } });
     return result.ok ? json({ ok: true, message: result.message }) : err(400, "key_rejected", result.message);
   });
 }

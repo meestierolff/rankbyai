@@ -389,7 +389,7 @@ export const SEO_PAGES: SeoPage[] = [
       ] },
     ],
     faqs: [
-      { q: "Is there a free AI visibility tracker?", a: "RankbyAI has a free check without an account: one map point at the business's own location, on three AI engines, plus its Google Maps rank there. Full grids, history and audits need lifetime access." },
+      { q: "Is there a free AI visibility tracker?", a: "RankbyAI has a free check without an account: a 3×3 grid of points up to 10 miles around the business, on three AI engines, plus its Google Maps rank at the same points. Full grids, history and audits need a scan pack or lifetime access." },
       { q: "What is the difference between an AI visibility tracker, tool and software?", a: "None in practice: the three names describe the same kind of product. What differs between products is where the question is asked, which engines are covered and how you pay." },
       { q: "Which AI engines does RankbyAI check?", a: "ChatGPT (OpenAI's API with web search), Perplexity, and Gemini with Google Maps grounding. API answers can differ from what people see in the consumer apps." },
       { q: "How often should I check AI visibility?", a: "Monthly is enough for most local businesses, and after any change you want to measure. Answers vary from run to run, so look at the pattern across the grid and over time, not at a single cell." },

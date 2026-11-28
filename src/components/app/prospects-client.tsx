@@ -27,6 +27,8 @@ export function ProspectFinder({ credits, locked, hasDataForSeo }: { credits: nu
   const [city, setCity] = useState("");
   const [country, setCountry] = useState(DEFAULT_COUNTRY);
   const [funding, setFunding] = useState<"byok" | "credits">(hasDataForSeo ? "byok" : "credits");
+  // A service area by default: a tight ring can say "named everywhere" while the business is missing a few miles out.
+  const [radius, setRadius] = useState(10);
   const [csv, setCsv] = useState("");
   const [fileName, setFileName] = useState<string | null>(null);
   const [candidates, setCandidates] = useState<Candidate[] | null>(null);
@@ -40,7 +42,7 @@ export function ProspectFinder({ credits, locked, hasDataForSeo }: { credits: nu
   const seq = useRef(0);
 
   const chosen = useMemo(() => (candidates ?? []).filter((c, i) => selected.has(keyOf(c, i))), [candidates, selected]);
-  const body = (confirm: boolean) => ({ mode, niche, city: mode === "search" ? city : null, country, candidates: chosen, funding, confirm });
+  const body = (confirm: boolean) => ({ mode, niche, city: mode === "search" ? city : null, country, candidates: chosen, funding, radius_miles: radius, confirm });
   const chosenKey = chosen.map((c) => c.cid ?? c.name).join("|");
   const estimateKey = [chosenKey, niche.trim(), funding, mode, city, country].join("¦");
   const estimate = estimateFor?.key === estimateKey ? estimateFor.value : null;
@@ -146,6 +148,8 @@ export function ProspectFinder({ credits, locked, hasDataForSeo }: { credits: nu
         <div className="flex flex-col gap-[6px]">
           <span className={labelClass}>Paid with</span>
           <Segmented label="Funding" value={funding} onChange={(f) => { setFunding(f); setEstimate(null); }} options={[{ value: "byok" as const, label: "My own keys" }, { value: "credits" as const, label: "Included scans" }]} />
+          <span className={labelClass}>Area around each business</span>
+          <Segmented label="Radius" value={radius} onChange={setRadius} options={[2, 5, 10, 15, 25].map((m) => ({ value: m, label: `${m} mi` }))} />
           {funding === "credits" ? <span className="text-[13px] text-dim">Each report uses {plural(CREDIT_COST.prospect_report, "credit")}. You have {credits} left.</span> : null}
           {funding === "byok" && !hasDataForSeo ? <span className="text-[13px] text-amber">Prospect mode needs your DataForSEO login (Settings → API keys), or included scans.</span> : null}
         </div>
@@ -221,7 +225,7 @@ export function ProspectFinder({ credits, locked, hasDataForSeo }: { credits: nu
                     {estimate.lines.map((l) => <li key={l.label} className="flex justify-between gap-3 text-muted-foreground"><span>{l.label}</span><span className="font-mono text-fg">{money(l.usd)}</span></li>)}
                   </ul>
                   <p className="m-0 text-[13px] leading-normal text-dim">
-                    Each report: Google Maps 5×5 grid, AI 3×3 grid, a quick audit and a factual opener. {funding === "credits" ? "The API cost is ours; a report that fails gives its credits back." : "Your vendors bill you."} The Maps grid uses the cheaper standard queue, so a batch takes about 5 to 10 minutes.
+                    Each report: Google Maps 7×7 grid and AI 3×3 grid out to {radius} miles, a quick audit and a factual opener. {funding === "credits" ? "The API cost is ours; a report that fails gives its credits back." : "Your vendors bill you."} The Maps grid uses the cheaper standard queue, so a batch takes about 5 to 10 minutes.
                   </p>
                 </>
               ) : <p className="m-0 text-[15px] text-muted-foreground">{estimating && !problem ? `Working out the cost of ${chosen.length} ${chosen.length === 1 ? "report" : "reports"}…` : "Select businesses and enter the service to see the cost."}</p>}

@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { ApiCaller } from "@/lib/api-keys";
 import { generateFixKit } from "@/lib/audit/fixkit";
 import { createAudit, processAudit } from "@/lib/audit/run";
-import type { ScanSpec } from "@/lib/cost-guard";
+import { logHouseSpend, type ScanSpec } from "@/lib/cost-guard";
 import { dbAdmin, dbUser } from "@/lib/db/clients";
 import { resolveCredentials } from "@/lib/keys";
 import { isMockMode } from "@/lib/mock";
@@ -499,6 +499,8 @@ export const CreateProspects = z.object({
   /** Named mode: report on these businesses instead of searching. Each is looked up on Google Maps by name and city. */
   businesses: z.array(NamedBusiness).min(1).max(20).optional(),
   funding: z.enum(["byok", "credits"]).default("byok"),
+  /** Miles from each business to the edge of its grids: 2, 5, 10, 15 or 25 (default 10, a service area). */
+  radius_miles: z.union([z.literal(2), z.literal(5), z.literal(10), z.literal(15), z.literal(25)]).default(10),
   confirm: z.boolean().default(false),
 }).refine((b) => !!b.businesses?.length || !!b.city, { message: "Give a city to search, or a businesses list.", path: ["city"] });
 
@@ -522,14 +524,16 @@ export async function createProspectsOp(c: ApiCaller, input: unknown, defer: Def
   }
   let candidates;
   try {
-    candidates = (await discover({ workspaceId: c.workspaceId, funding: b.funding, niche: b.niche, city, country: b.country })).candidates;
+    const found = await discover({ workspaceId: c.workspaceId, funding: b.funding, niche: b.niche, city, country: b.country });
+    candidates = found.candidates;
+    if (b.funding === "credits") await logHouseSpend("credits", null, { dataforseo: found.costUsd }, { workspaceId: c.workspaceId, ref: "prospect_lookup" });
   } catch (e) {
     if (e instanceof Error && e.message === "missing_key") return fail(400, "missing_key", "Prospect mode needs your DataForSEO login (Settings → API keys), or \"funding\": \"credits\".");
     return fail(502, "lookup_failed", "The Google Maps search did not complete.");
   }
   const picked = candidates.filter((x) => (x.rank ?? 99) > 3).slice(0, b.max_reports);
   if (!picked.length) return fail(404, "no_businesses", "The search found no businesses outside the top 3.");
-  const r = await createBatch({ workspaceId: c.workspaceId, plan: c.plan, mode: "search", niche: b.niche, city, country: b.country, candidates: picked, funding: b.funding, confirm: true });
+  const r = await createBatch({ workspaceId: c.workspaceId, plan: c.plan, mode: "search", niche: b.niche, city, country: b.country, candidates: picked, funding: b.funding, radiusMiles: b.radius_miles, confirm: true });
   if (!r.ok) return fail(r.status, r.error, r.message, r.estimate ? { estimate: r.estimate } : {});
   defer(() => processBatch(r.batchId));
   return ok({ batch_id: r.batchId, status: "queued", reports: picked.length, businesses_found: candidates.length, estimate: r.estimate }, 202);
@@ -538,7 +542,7 @@ export async function createProspectsOp(c: ApiCaller, input: unknown, defer: Def
 /** Named mode: one Google Maps lookup per business, then a report for each one found. A name that is not found is reported back, never guessed. */
 async function createNamedProspects(
   c: ApiCaller,
-  b: { niche: string; city?: string; country: string; businesses: z.infer<typeof NamedBusiness>[]; funding: "byok" | "credits"; confirm: boolean },
+  b: { niche: string; city?: string; country: string; businesses: z.infer<typeof NamedBusiness>[]; funding: "byok" | "credits"; radius_miles: number; confirm: boolean },
   defer: Defer,
 ): Promise<ApiResult> {
   const lookup = DATAFORSEO_MAPS_PER_POINT.live;
@@ -551,13 +555,15 @@ async function createNamedProspects(
   let resolved, unresolved;
   try {
     const rows = b.businesses.map((x) => ({ name: x.name, address: "", city: x.city, region: "", country: x.country ?? "", website: x.website ?? "", phone: "", place_id: "" }));
-    ({ resolved, unresolved } = await resolveRows({ workspaceId: c.workspaceId, funding: b.funding, rows, country: b.country }));
+    let costUsd: number;
+    ({ resolved, unresolved, costUsd } = await resolveRows({ workspaceId: c.workspaceId, funding: b.funding, rows, country: b.country }));
+    if (b.funding === "credits") await logHouseSpend("credits", null, { dataforseo: costUsd }, { workspaceId: c.workspaceId, ref: "prospect_lookup" });
   } catch (e) {
     if (e instanceof Error && e.message === "missing_key") return fail(400, "missing_key", "Prospect mode needs your DataForSEO login (Settings → API keys), or \"funding\": \"credits\".");
     return fail(502, "lookup_failed", "The Google Maps lookup did not complete.");
   }
   if (!resolved.length) return fail(404, "no_businesses", "None of the businesses was found on Google Maps.", { unresolved });
-  const r = await createBatch({ workspaceId: c.workspaceId, plan: c.plan, mode: "csv", niche: b.niche, city: b.city ?? b.businesses[0].city, country: b.country, candidates: resolved, funding: b.funding, confirm: true });
+  const r = await createBatch({ workspaceId: c.workspaceId, plan: c.plan, mode: "csv", niche: b.niche, city: b.city ?? b.businesses[0].city, country: b.country, candidates: resolved, funding: b.funding, radiusMiles: b.radius_miles, confirm: true });
   if (!r.ok) return fail(r.status, r.error, r.message, r.estimate ? { estimate: r.estimate } : {});
   defer(() => processBatch(r.batchId));
   return ok({ batch_id: r.batchId, status: "queued", reports: resolved.length, unresolved, estimate: r.estimate }, 202);

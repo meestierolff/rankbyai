@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { getCreditBalance } from "@/lib/workspace-data";
+import { appAccess } from "@/lib/plan-access";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CombinedView } from "@/components/app/combined-view";
@@ -161,7 +163,7 @@ export default async function BusinessPage({ params }: { params: Promise<{ id: s
       </Panel>
 
       <Panel title="Client report (live share link)" className="mt-6">
-        <ShareLinkCard businessId={b.id} slug={share?.share_slug ?? null} domain={await linkDomainFor(wsId)} locked={ctx.workspace.plan !== "lifetime"} />
+        <ShareLinkCard businessId={b.id} slug={share?.share_slug ?? null} domain={await linkDomainFor(wsId)} locked={appAccess(ctx.workspace.plan, ctx.workspace.plan === "lifetime" ? 0 : await getCreditBalance(wsId)).locked} />
       </Panel>
 
       <Panel title="Scans" className="mt-6">

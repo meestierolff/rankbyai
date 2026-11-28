@@ -8,6 +8,7 @@ import { HackathonTracker } from "@/components/hackathon-tracker";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { requireSession } from "@/lib/auth";
+import { getCreditBalance } from "@/lib/workspace-data";
 
 // The app is fully request-time (auth + live data); pages stream behind the shell.
 export const instant = false;
@@ -17,9 +18,10 @@ export const metadata: Metadata = { title: { default: "App", template: "%s | Ran
 async function Authed({ children }: { children: React.ReactNode }) {
   const ctx = await requireSession("/app");
   const lifetime = ctx.workspace.plan === "lifetime";
+  const credits = lifetime ? 0 : await getCreditBalance(ctx.workspace.id).catch(() => 0);
   return (
     // The early-access note is for people who have not bought yet; a lifetime workspace never sees it in the app.
-    <AppShell ctx={ctx} banner={lifetime ? null : <>{ctx.workspace.plan === "locked" ? <LockedBanner /> : null}<EarlyAccessBanner /></>}>
+    <AppShell ctx={ctx} banner={lifetime ? null : <>{ctx.workspace.plan === "locked" ? <LockedBanner credits={credits} /> : null}<EarlyAccessBanner /></>}>
       {children}
     </AppShell>
   );

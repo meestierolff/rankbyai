@@ -1,4 +1,5 @@
 import "server-only";
+import { canRunWith, KEYS_NEED_LIFETIME } from "@/lib/plan-access";
 import { houseBudgetCheck, logHouseSpend, estimateScan, type HouseFunding } from "@/lib/cost-guard";
 import { dbAdmin } from "@/lib/db/clients";
 import { resolveCredentials, type Funding } from "@/lib/keys";
@@ -101,7 +102,7 @@ export async function createAudit(input: CreateAuditInput): Promise<CreateAuditR
   const estimate = await estimateAudit(input.businessId, [...engines]);
   if (!input.confirm) return fail(409, "confirmation_required", "Review the estimate, then confirm to run.", estimate);
 
-  if (input.plan !== "lifetime") return fail(403, "lifetime_required", "Running an audit needs lifetime access.", estimate);
+  if (!canRunWith(input.plan, input.funding)) return fail(403, "lifetime_required", KEYS_NEED_LIFETIME, estimate);
   if (!creds.dataforseo) {
     return fail(input.funding === "byok" ? 400 : 503, "missing_key",
       input.funding === "byok" ? "The audit reads Google profile details through DataForSEO. Add your DataForSEO login in Settings → API keys, or use an included scan." : "Included scans are not available right now.", estimate);
@@ -109,7 +110,7 @@ export async function createAudit(input: CreateAuditInput): Promise<CreateAuditR
   const { count: running } = await admin.from("audits").select("id", { count: "exact", head: true }).eq("workspace_id", input.workspaceId).in("status", ["queued", "running"]);
   if (!input.quick && (running ?? 0) >= 2) return fail(429, "too_many_running", "Two audits are already running. Wait for one to finish.", estimate);
   if (input.funding === "credits" && !input.quick) {
-    const budget = await houseBudgetCheck("credits", estimate.totalUsd);
+    const budget = await houseBudgetCheck("credits", estimate.totalUsd, input.workspaceId);
     if (!budget.ok) return fail(429, "daily_cap", budget.message ?? "Daily capacity reached.", estimate);
   }
 
@@ -413,7 +414,7 @@ export async function processAudit(auditId: string): Promise<void> {
       })));
       if (fErr) return void (await failWith("The findings could not be saved. Run the audit again."));
     }
-    if (audit.funding !== "byok") await logHouseSpend(audit.funding as HouseFunding, null, spend);
+    if (audit.funding !== "byok") await logHouseSpend(audit.funding as HouseFunding, null, spend, { workspaceId: audit.workspace_id, ref: `audit:${audit.id}` });
     await admin.from("audits").update({
       status: "done", score: score.score, category_scores: score.categoryScores, checks_ran: score.checksRan, checks_total: score.checksTotal,
       inputs: stored, scan_ids: [maps.scanId, ai.scanId].filter((x): x is string => !!x),

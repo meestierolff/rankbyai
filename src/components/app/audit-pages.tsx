@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { appAccess } from "@/lib/plan-access";
 import { notFound } from "next/navigation";
 import type { CrawlerDetail } from "@/lib/audit/crawler-fix";
 import { CopyButton } from "./copy-button";
@@ -37,7 +38,7 @@ export async function AuditIndexPage({ ctx, businessId }: { ctx: SessionContext;
   ]);
   const businesses = ((bizRows ?? []) as { id: string; name: string; city: string | null; primary_category: string | null }[]).map((b) => ({ id: b.id, name: b.name, city: b.city, category: b.primary_category }));
   const audits = (auditRows ?? []) as unknown as AuditListRow[];
-  const locked = ws.plan !== "lifetime";
+  const { locked, keysAllowed } = appAccess(ws.plan, credits);
   const hasDataForSeo = isMockMode() || keyRows.some((k) => k.provider === "dataforseo" && k.status === "valid");
 
   return (
@@ -45,7 +46,7 @@ export async function AuditIndexPage({ ctx, businessId }: { ctx: SessionContext;
       <PageHeader title="Local AI Audit" description="A 0–100 score with findings ranked P0 to P3. Every finding shows the evidence it rests on, and checks that could not run are listed, never guessed." />
       {locked ? (
         <div className="mb-6 flex flex-col gap-3">
-          <span className="flex items-center gap-2 text-[13px] text-dim"><SampleTag /> A preview of this screen with fictional data. Real audits need lifetime access.</span>
+          <span className="flex items-center gap-2 text-[13px] text-dim"><SampleTag /> A preview of this screen with fictional data. Real audits need a scan pack or lifetime access.</span>
           <div className="overflow-hidden rounded-2xl border border-border bg-bg-alt p-[clamp(12px,2vw,24px)] pb-0"><FixKitMock /></div>
         </div>
       ) : null}
@@ -54,7 +55,7 @@ export async function AuditIndexPage({ ctx, businessId }: { ctx: SessionContext;
         <EmptyState title="Add a business first" body="An audit compares one business with the competitors around it. Add the business, then come back here." action={<PrimaryLink href="/app/businesses">Add a business</PrimaryLink>} />
       ) : (
         <Panel title="Run an audit" className="mb-6">
-          <AuditForm businesses={businesses} credits={credits} locked={locked} hasDataForSeo={hasDataForSeo} defaultBusinessId={businessId} />
+          <AuditForm businesses={businesses} credits={credits} locked={locked} keysAllowed={keysAllowed} hasDataForSeo={hasDataForSeo} defaultBusinessId={businessId} />
         </Panel>
       )}
 

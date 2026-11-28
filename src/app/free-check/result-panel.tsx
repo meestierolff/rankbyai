@@ -28,7 +28,7 @@ export function FreeCheckNext({ offer, emailGiven, operator, contactEmail }: { o
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <div className={card}>
           <span className="font-mono text-[12px] tracking-[0.1em] text-dim uppercase">The full report</span>
-          <h3 className="m-0 text-[clamp(22px,2.4vw,28px)] leading-[1.1] font-semibold tracking-[-0.03em]">This was one point. See the whole map.</h3>
+          <h3 className="m-0 text-[clamp(22px,2.4vw,28px)] leading-[1.1] font-semibold tracking-[-0.03em]">This was 9 points. See the full grid.</h3>
           <p className="m-0 text-[16px] leading-[1.6] text-lp-muted">
             RankbyAI checks a grid of points around a business on ChatGPT, Perplexity, Gemini and Google Maps, audits its profile and website, and builds white-label reports.
           </p>
@@ -37,7 +37,7 @@ export function FreeCheckNext({ offer, emailGiven, operator, contactEmail }: { o
             <Link href="/pricing" className={creamClass("md")}><span>{offer.cta}</span><span aria-hidden>→</span></Link>
             <Link href="/signup" className={outlineClass()}><span>Create an account</span></Link>
           </div>
-          <p className="m-0 text-[13px] leading-[1.55] text-lp-dim">An account is free and lets you look around the app. Grids, audits and reports need lifetime access.</p>
+          <p className="m-0 text-[13px] leading-[1.55] text-lp-dim">An account is free and lets you look around the app. Full grids, audits and reports need a scan pack (no API keys) or lifetime access.</p>
         </div>
         <EmailResult emailGiven={emailGiven} operator={operator} contactEmail={contactEmail} />
       </div>

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { err, json, withSession } from "@/lib/api";
-import { captureServer } from "@/lib/analytics-server";
+import { attributionFromHeaders, recordEvent } from "@/lib/events";
 import { countryFromFreeCheckCookie, runFreeCheck } from "@/lib/free-check";
 
 export const maxDuration = 300;
@@ -16,7 +16,7 @@ export async function POST(request: Request) {
     const country = countryFromFreeCheckCookie(request.headers.get("cookie"), parsed.data.fc);
     const result = await runFreeCheck({ freeCheckId: parsed.data.fc, userEmail: ctx.user.email, workspaceId: ctx.workspace.id, country });
     if (!result.ok) return err(result.status, result.error, result.message, result.queued ? { queued: true } : {});
-    await captureServer("free_check_completed", ctx.workspace.id);
+    await recordEvent("free_check_completed", { key: parsed.data.fc, workspaceId: ctx.workspace.id, attribution: attributionFromHeaders(request.headers), headers: request.headers, props: { flow: "signed_in" } });
     return json({ ok: true, slug: result.slug });
   });
 }

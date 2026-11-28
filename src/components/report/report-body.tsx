@@ -23,7 +23,8 @@ import type { QuotedAnswer, ReportView } from "./types";
 /**
  * `nextSteps` replaces the closing "What happens next" block (the public free check puts its sign-up and email panel there).
  * `reportPath` is the report's own address ("/r/{slug}"); only with it, and only on a RankbyAI-branded report, does the
- * footer offer "Request a country or language" (a white-label report would mail RankbyAI under the agency's name).
+ * footer offer "Run this check for your own client" and "Request a country or language" (a white-label report stays
+ * free of RankbyAI links: it is the agency's document).
  */
 export function ReportBody({ view, pdfHref, siteUrl, nextSteps, reportPath }: { view: ReportView; pdfHref: string | null; siteUrl: string; nextSteps?: ReactNode; reportPath?: string | null }) {
   const { business, brand, ai, maps, audit } = view;
@@ -79,7 +80,9 @@ export function ReportBody({ view, pdfHref, siteUrl, nextSteps, reportPath }: { 
           <p className="m-0 max-w-[900px] text-[clamp(20px,2.4vw,28px)] leading-[1.35] font-medium tracking-[-0.01em] text-pretty text-lp-fg-2">{verdict(view)}</p>
           {view.watermark ? (
             <p role="note" className="m-0 max-w-[720px] rounded-xl border border-lp-border-2 bg-lp-surface px-4 py-3 text-[14px] leading-normal text-lp-muted">
-              This is a free check of one point: the business location. A full report checks a grid of points around the business and audits its profile and website.
+              {aiGrid || mapsGrid
+                ? `This is a free check: a ${(aiGrid ?? mapsGrid)!.n}×${(aiGrid ?? mapsGrid)!.n} grid of points${(aiGrid ?? mapsGrid)!.radiusMiles ? ` up to ${fmtMiles((aiGrid ?? mapsGrid)!.radiusMiles!)} in each direction from the business` : " around the business"}. A full report checks a denser grid and audits the business's profile and website.`
+                : "This is a free check of one point: the business location. A full report checks a grid of points around the business and audits its profile and website."}
             </p>
           ) : null}
           {stats.length ? (
@@ -270,6 +273,12 @@ export function ReportBody({ view, pdfHref, siteUrl, nextSteps, reportPath }: { 
           <span>{whiteLabel ? `Prepared by ${brand.name}.` : showRankbyai ? <>Report by <a href={site} className="text-lp-fg-2 underline underline-offset-[3px]">RankbyAI</a>.</> : "AI visibility report."}</span>
           {!brand.hideRankbyai ? <span>{NOT_AFFILIATED}</span> : null}
         </div>
+        {showRankbyai && reportPath ? (
+          <p data-own-check className="container-lp-wide m-0 -mt-4 pb-6 text-[13px] leading-normal text-dim print:hidden">
+            <a href={`${site}/#free-check`} className="text-lp-fg-2 underline underline-offset-[3px]">Run this check for your own client</a>
+            {" "}(free, no sign-up).
+          </p>
+        ) : null}
         {requestHref ? (
           <p data-request-country className="container-lp-wide m-0 -mt-4 pb-8 text-[13px] leading-normal text-dim print:hidden">
             Is the country or language you need missing? You can ask us to check it.{" "}
@@ -553,7 +562,7 @@ function NextSteps({ view, site, pdfHref, showRankbyai, eyebrowStyle, nothing }:
           <div className="flex flex-col items-start gap-4 rounded-[22px] border border-lp-border-2 bg-[linear-gradient(180deg,#121212,#0a0a0a)] p-[clamp(22px,3vw,32px)]">
             <span className="font-mono text-[12px] tracking-[0.1em] text-dim uppercase">{free ? "The full report" : "If you run an agency"}</span>
             <h3 className="m-0 text-[clamp(22px,2.4vw,28px)] leading-[1.1] font-semibold tracking-[-0.03em]">
-              {free ? "This was one point. See the whole map." : "Make reports like this for every prospect"}
+              {free ? "This was 9 points. See the full grid." : "Make reports like this for every prospect"}
             </h3>
             <p className="m-0 text-[16px] leading-[1.6] text-lp-muted">
               {free

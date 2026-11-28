@@ -88,13 +88,20 @@ export const SecondaryLink = ({ href, children }: { href: string; children: Reac
 );
 
 /** Shown across /app while the workspace has not bought lifetime access. */
-export function LockedBanner() {
+/** Shown to a workspace without lifetime access: sample data until it buys, then its credit balance. */
+export function LockedBanner({ credits = 0 }: { credits?: number }) {
   return (
     <div role="note" className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-inset px-[clamp(16px,3vw,32px)] py-[10px] text-[14px]">
-      <span className="text-muted-foreground">
-        You are looking around with <span className="text-fg">sample data</span>. Running real scans needs lifetime access.
-      </span>
-      <Link href="/app/billing" className={ctaClass("sm", "py-[7px] text-[14px]")}><span>Get lifetime access</span><span aria-hidden>→</span></Link>
+      {credits > 0 ? (
+        <span className="text-muted-foreground">
+          You have <span className="text-fg">{credits} included scan {credits === 1 ? "credit" : "credits"}</span>: grids and audits on our API keys, no keys needed. Lifetime access adds your own keys, white-label reports and schedules.
+        </span>
+      ) : (
+        <span className="text-muted-foreground">
+          You are looking around with <span className="text-fg">sample data</span>. Real scans need a scan pack (no API keys) or lifetime access.
+        </span>
+      )}
+      <Link href="/app/billing" className={ctaClass("sm", "py-[7px] text-[14px]")}><span>{credits > 0 ? "Billing" : "See options"}</span><span aria-hidden>→</span></Link>
     </div>
   );
 }

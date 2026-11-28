@@ -286,7 +286,7 @@ export default async function Page() {
 
             <h2 id="try-it">Try it, then decide</h2>
             <p>
-              <strong>1. Free one-point check</strong> — no account, no card. ChatGPT, Perplexity and Gemini at the business’s own location, plus its Google Maps rank. One
+              <strong>1. Free service-area check</strong> — no account, no card. ChatGPT, Perplexity and Gemini at 9 points up to 10 miles around the business, plus its Google Maps rank at the same points. One
               per person; results stay in the browser that ran them.
             </p>
             <p><Link href="/free-check">https://rankbyai.live/free-check</Link></p>

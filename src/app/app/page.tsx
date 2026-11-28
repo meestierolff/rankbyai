@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { appAccess } from "@/lib/plan-access";
 import Link from "next/link";
 import { firstRunSteps, keysHint, plural, seatText, type FirstRunStep } from "@/components/app/first-run";
 import { includedScans } from "@/components/app/included";
@@ -49,14 +50,18 @@ export default async function DashboardPage() {
       : null;
   const newest = scans[0];
   const active = scans.find((s) => s.status === "queued" || s.status === "running");
-  const steps = lifetime
+  // A scan pack without lifetime gets the same checklist: its credits pay for the search and the scans.
+  const access = appAccess(ws.plan, credits);
+  const ownSearch = lifetime && validKey("dataforseo");
+  const steps = !access.locked
     ? firstRunSteps({
-        locked: !lifetime,
+        locked: false,
         businesses,
         finishedScans: finished ?? 0,
         activeScan: active ? { id: active.id, kind: active.kind } : null,
         lastScanFailed: !active && newest?.status === "failed",
-        hasSearchKey: validKey("dataforseo"),
+        hasSearchKey: ownSearch || credits > 0,
+        searchOnUs: !ownSearch && credits > 0,
         checkCost,
       })
     : null;
@@ -66,7 +71,7 @@ export default async function DashboardPage() {
     <>
       <PageHeader
         title="Dashboard"
-        description={lifetime ? "Keys, credits, recent scans and what you spent on your own keys this month." : "Have a look around. Buy lifetime access when you are ready to run real scans."}
+        description={lifetime ? "Keys, credits, recent scans and what you spent on your own keys this month." : credits > 0 ? "Your included scan credits, recent scans and reports. No API keys needed." : "Have a look around. A scan pack runs real scans without API keys; lifetime access adds your own keys."}
         actions={<><SecondaryLink href="/app/businesses">Add a business</SecondaryLink><PrimaryLink href="/app/ai-visibility">Run an AI check</PrimaryLink></>}
       />
 
@@ -75,8 +80,8 @@ export default async function DashboardPage() {
       <div className={cn("grid grid-cols-[repeat(auto-fit,minmax(210px,1fr))] gap-4", steps && "mt-6")}>
         <StatTile
           label="Plan"
-          value={lifetime ? "Lifetime" : "Not purchased"}
-          hint={lifetime ? (seat ? `${seat} · paid once, no renewal` : "Paid once. No renewal.") : <Link href="/app/billing" className="text-fg underline underline-offset-2">Get lifetime access</Link>}
+          value={lifetime ? "Lifetime" : credits > 0 ? "Scan credits" : "Not purchased"}
+          hint={lifetime ? (seat ? `${seat} · paid once, no renewal` : "Paid once. No renewal.") : <Link href="/app/billing" className="text-fg underline underline-offset-2">{credits > 0 ? "Add lifetime access" : "See options"}</Link>}
           tone={lifetime ? "good" : undefined}
         />
         <StatTile label="API keys connected" value={`${valid}/4`} hint={keysHint(valid, credits, includedOpen)} />

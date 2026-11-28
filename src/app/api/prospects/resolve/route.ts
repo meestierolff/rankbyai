@@ -26,7 +26,7 @@ export async function POST(request: Request) {
     if (blocked) return blocked;
     try {
       const r = await resolveRows({ workspaceId: ctx.workspace.id, funding: parsed.data.funding, rows: file.rows, country: parsed.data.country });
-      if (parsed.data.funding === "credits") await logHouseSpend("credits", null, { dataforseo: r.costUsd });
+      if (parsed.data.funding === "credits") await logHouseSpend("credits", null, { dataforseo: r.costUsd }, { workspaceId: ctx.workspace.id, ref: "prospect_lookup" });
       return json({ resolved: r.resolved, unresolved: r.unresolved, problems: file.problems, rows: file.rows.length, cost_usd: r.costUsd });
     } catch (e) {
       if (e instanceof Error && e.message === "missing_key") return err(400, "missing_key", "Add your DataForSEO login in Settings → API keys, or switch to included scans.");

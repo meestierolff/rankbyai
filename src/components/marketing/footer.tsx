@@ -10,6 +10,8 @@ import { DotMark, LpWordmark } from "./lp";
 
 const PRODUCT_LINKS = [
   { href: "/pricing", label: "Pricing" },
+  { href: "/free-check", label: "Free AI visibility check" },
+  { href: "/ai-visibility-tracker", label: "AI visibility tracker" },
   { href: "/docs/api", label: "API docs" },
   { href: "/ai", label: "AI by city" },
   { href: "/llms.txt", label: "llms.txt" },

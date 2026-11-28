@@ -3,9 +3,10 @@ import { freeCheckOpen } from "@/lib/availability";
 import { DEFAULT_COUNTRY, isCountryCode } from "@/lib/countries";
 import { isDatabaseConfigured } from "@/lib/db/clients";
 import { turnstileEnv } from "@/lib/env";
-import { checkInputProblem } from "@/lib/free-check-input";
+import { attributionFromHeaders, recordEvent } from "@/lib/events";
+import { checkInputProblem, freeCheckRadius } from "@/lib/free-check-input";
 import {
-  burstLimit, CHECK_COOKIE, checkCookieLine, readCookie, startPublicCheck, VISITOR_COOKIE, visitorCookieLine, visitorSignals,
+  burstLimit, CHECK_COOKIE, checkCookieLine, checkMarkerLine, readCookie, startPublicCheck, VISITOR_COOKIE, visitorCookieLine, visitorSignals,
 } from "@/lib/free-check-public";
 import { isMockMode } from "@/lib/mock";
 import { clientIp } from "@/lib/request";
@@ -16,6 +17,10 @@ const Body = z.object({
   city: z.string().max(400),
   country: z.string().trim().toUpperCase().refine(isCountryCode).default(DEFAULT_COUNTRY),
   turnstile_token: z.string().max(4096).optional(),
+  /** Miles from the business to the grid's edge; anything the form does not offer becomes the default. */
+  radius_miles: z.coerce.number().optional().transform(freeCheckRadius),
+  /** The AI index page the visitor came from, if any (a page path, for the funnel only). */
+  source_page: z.string().max(120).regex(/^\/[\w\-/]*$/).optional(),
 });
 
 const refuse = (status: number, error: string, message: string, extra: Record<string, unknown> = {}) =>
@@ -52,7 +57,7 @@ export async function POST(request: Request) {
   try {
     started = await startPublicCheck({
       ip, headers: request.headers, visitorId: readCookie(cookies, VISITOR_COOKIE), checkCookie: readCookie(cookies, CHECK_COOKIE),
-      businessName: parsed.data.business_name, city: parsed.data.city, country: parsed.data.country,
+      businessName: parsed.data.business_name, city: parsed.data.city, country: parsed.data.country, radiusMiles: parsed.data.radius_miles,
     });
   } catch {
     return refuse(503, "unavailable", "Free checks are not available right now. Try again in a minute.");
@@ -63,5 +68,7 @@ export async function POST(request: Request) {
   const headers = new Headers({ "Cache-Control": "no-store" });
   headers.append("Set-Cookie", checkCookieLine(started.id, started.secret, secure));
   headers.append("Set-Cookie", visitorCookieLine(started.visitorId, secure));
+  headers.append("Set-Cookie", checkMarkerLine(secure));
+  await recordEvent("free_check_started", { key: started.id, attribution: attributionFromHeaders(request.headers), headers: request.headers, props: { radius_miles: parsed.data.radius_miles, source_page: parsed.data.source_page ?? null } });
   return Response.json({ ok: true, next: "/free-check" }, { headers });
 }

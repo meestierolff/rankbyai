@@ -70,7 +70,7 @@ export const seatText = (seat: number | null | undefined): string | null => (sea
 /** Hint under "API keys connected". With credits, keys are not needed to start scanning. */
 export function keysHint(validKeys: number, credits: number, includedOpen: boolean): string {
   if (validKeys > 0) return "Tested and encrypted";
-  if (credits > 0 && includedOpen) return "Not needed for scans paid with included credits. Adding a business still needs a DataForSEO login.";
+  if (credits > 0 && includedOpen) return "Not needed: included credits run on our keys, listing search too.";
   return "Add DataForSEO and one AI key to start";
 }
 
@@ -85,8 +85,10 @@ export interface FirstRunFacts {
   activeScan: { id: string; kind: "ai" | "maps" } | null;
   /** The newest scan failed and nothing is running. */
   lastScanFailed: boolean;
-  /** A valid DataForSEO login: the listing search of step 1 runs on it and cannot be paid with credits. */
+  /** The listing search of step 1 can run: on the workspace's own DataForSEO login, or on ours while it has credits. */
   hasSearchKey: boolean;
+  /** The listing search runs on our key (a workspace with credits and no DataForSEO login of its own). */
+  searchOnUs?: boolean;
   /** What the first AI check costs, from the app's own estimator; null when nothing can pay for it yet. */
   checkCost: string | null;
 }
@@ -121,7 +123,9 @@ export function firstRunSteps(f: FirstRunFacts): FirstRunStep[] | null {
       : f.locked
         ? { detail: "Search the Google listing by name and confirm it. Needs lifetime access.", href: "/app/businesses", action: "See the form" }
         : f.hasSearchKey
-          ? { detail: `Search the Google listing by name and confirm it. One lookup on your DataForSEO key: ${searchCost}.`, href: "/app/businesses", action: "Add a business" }
+          ? f.searchOnUs
+            ? { detail: "Search the Google listing by name and confirm it. The search runs on our key; it takes no credit.", href: "/app/businesses", action: "Add a business" }
+            : { detail: `Search the Google listing by name and confirm it. One lookup on your DataForSEO key: ${searchCost}.`, href: "/app/businesses", action: "Add a business" }
           : {
               detail: `The listing search runs on your own DataForSEO login (${searchCost} per search). Included scan credits cannot pay for this step, so add that login first.`,
               href: "/app/settings/keys",

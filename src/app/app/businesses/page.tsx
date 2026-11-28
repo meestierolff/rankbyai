@@ -7,6 +7,7 @@ import { LocalTime } from "@/components/app/local-time";
 import { EmptyState, Note, PageHeader, Panel, PrimaryLink, cardClass } from "@/components/app/ui";
 import { secondaryClass } from "@/components/brand/primitives";
 import { requireSession } from "@/lib/auth";
+import { appAccess } from "@/lib/plan-access";
 import { memberRead } from "@/lib/db/member-read";
 import { isMockMode } from "@/lib/mock";
 import { DATAFORSEO_MAPS_PER_POINT } from "@/lib/pricing-constants";
@@ -57,8 +58,9 @@ export default async function BusinessesPage() {
     const key = `${s.business_id}:${s.kind}`;
     if (!latest.has(key)) latest.set(key, s);
   }
-  const locked = ctx.workspace.plan !== "lifetime";
-  const hasDfs = isMockMode() || keys.some((k) => k.provider === "dataforseo" && k.status === "valid");
+  const { locked, keysAllowed } = appAccess(ctx.workspace.plan, credits);
+  // Without its own DataForSEO login, a workspace with credits searches listings on our key (no credit taken).
+  const hasDfs = isMockMode() || (keysAllowed && keys.some((k) => k.provider === "dataforseo" && k.status === "valid")) || credits > 0;
   const searchCost = `$${DATAFORSEO_MAPS_PER_POINT.live.toFixed(3)}`;
   const pct = (v: number | null | undefined) => (v == null ? "—" : `${(v * 100).toFixed(1)}%`);
 
@@ -67,7 +69,7 @@ export default async function BusinessesPage() {
       <PageHeader title="Businesses" description="The businesses you track. Search by name, confirm the Google listing, then run checks on it." />
       <Panel title="Add a business">
         {locked ? (
-          <AddBusiness disabled disabledReason="Adding businesses needs lifetime access." />
+          <AddBusiness disabled disabledReason="Adding businesses needs a scan pack or lifetime access." />
         ) : hasDfs ? (
           <AddBusiness />
         ) : (

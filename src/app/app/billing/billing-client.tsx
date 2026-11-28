@@ -27,7 +27,6 @@ export function BuyLifetimeButton({ offer }: { offer: Offer }) {
   const go = async (usd: number) => {
     setBusy(true);
     setError(null);
-    track("checkout_started", { product_key: "lifetime", price_cents: usd * 100 });
     const r = await startCheckout("lifetime", Math.round(usd * 100));
     if (r.status === 200 && r.url) {
       window.location.assign(r.url);
@@ -80,7 +79,6 @@ export function BuyPackButton({ productKey, label, disabled }: { productKey: "pa
         onClick={async () => {
           setBusy(true);
           setError(null);
-          track("checkout_started", { product_key: productKey });
           const r = await startCheckout(productKey);
           if (r.status === 200 && r.url) return window.location.assign(r.url);
           setBusy(false);

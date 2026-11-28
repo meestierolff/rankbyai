@@ -37,7 +37,7 @@ describe("free check limits", () => {
     const second = await start("198.51.100.20");
     if (!second.ok) throw new Error("start failed");
     expect(await runFreeCheck({ freeCheckId: second.id, userEmail: u.email.toUpperCase(), workspaceId: u.workspaceId })).toEqual(run);
-    expect((await sql("select 1 from public.scans")).length).toBe(1);
+    expect((await sql("select 1 from public.scans")).length).toBe(2); // one check = an AI grid + a Maps grid
   });
 
   it("two simultaneous runs of the same link produce one check, and the loser is told it is running", async () => {
@@ -47,14 +47,14 @@ describe("free check limits", () => {
     const results = await Promise.all([run(), run()]);
     expect(results.filter((r) => r.ok)).toHaveLength(1);
     expect(results.find((r) => !r.ok)).toMatchObject({ status: 409, error: "running" });
-    expect((await sql("select 1 from public.scans")).length).toBe(1);
+    expect((await sql("select 1 from public.scans")).length).toBe(2); // one check = an AI grid + a Maps grid
   });
 
   it("refuses a second request while the first has no report yet", async () => {
     const first = await start();
     const second = await start("198.51.100.20");
     if (!first.ok || !second.ok) throw new Error("start failed");
-    await sql("insert into public.spend_log (provider, usd, funding) values ('openai', 2.99, 'free')"); // budget used up: first stays queued
+    await sql("insert into public.spend_log (provider, usd, funding) values ('openai', 9.9, 'free')"); // budget used up ($10 cap): first stays queued
     await runFreeCheck({ freeCheckId: first.id, userEmail: u.email, workspaceId: u.workspaceId });
     expect(await runFreeCheck({ freeCheckId: second.id, userEmail: u.email, workspaceId: u.workspaceId })).toMatchObject({ ok: false, status: 409, error: "already_used" });
   });
@@ -66,7 +66,7 @@ describe("free check limits", () => {
   });
 
   it("queues for tomorrow when the daily free budget is used up", async () => {
-    await sql("insert into public.spend_log (provider, usd, funding) values ('openai', 2.99, 'free')"); // cap is $3
+    await sql("insert into public.spend_log (provider, usd, funding) values ('openai', 9.9, 'free')"); // cap is $10
     const s = await start();
     if (!s.ok) throw new Error("start failed");
     const run = await runFreeCheck({ freeCheckId: s.id, userEmail: u.email, workspaceId: u.workspaceId });
@@ -87,7 +87,7 @@ describe("free check limits", () => {
     // Once an account has claimed a request, nobody else can run or read it.
     const s = await start("198.51.100.20");
     if (!s.ok) throw new Error("start failed");
-    await sql("insert into public.spend_log (provider, usd, funding) values ('openai', 2.99, 'free')");
+    await sql("insert into public.spend_log (provider, usd, funding) values ('openai', 9.9, 'free')");
     await runFreeCheck({ freeCheckId: s.id, userEmail: "owner@agency.example", workspaceId: u.workspaceId });
     expect(await runFreeCheck({ freeCheckId: s.id, userEmail: u.email, workspaceId: u.workspaceId })).toMatchObject({ ok: false, status: 404 });
   });
@@ -98,7 +98,7 @@ describe("free check limits", () => {
     const [pending] = await sql<{ email_hash: string; ip_hash: string }>("select email_hash, ip_hash from public.free_checks");
     expect(pending.email_hash).toMatch(/^pending:/);
     expect(pending.ip_hash).toMatch(/^[0-9a-f]{64}$/);
-    await sql("insert into public.spend_log (provider, usd, funding) values ('openai', 2.99, 'free')");
+    await sql("insert into public.spend_log (provider, usd, funding) values ('openai', 9.9, 'free')");
     await runFreeCheck({ freeCheckId: s.id, userEmail: u.email, workspaceId: u.workspaceId });
     const [row] = await sql<{ email_hash: string; ip_hash: string }>("select email_hash, ip_hash from public.free_checks");
     expect(row.email_hash).toMatch(/^[0-9a-f]{64}$/);
@@ -108,15 +108,19 @@ describe("free check limits", () => {
 });
 
 describe("free check report", () => {
-  it("is a watermarked 1×1 report on a locked workspace, funded by the house, with no customer data leaking", async () => {
+  it("is a watermarked 3×3 service-area report on a locked workspace, funded by the house, with no customer data leaking", async () => {
     const s = await start();
     if (!s.ok) throw new Error("start failed");
     const run = await runFreeCheck({ freeCheckId: s.id, userEmail: u.email, workspaceId: u.workspaceId });
     if (!run.ok) throw new Error("run failed: " + run.message);
     expect(run.slug.length).toBeGreaterThanOrEqual(12);
 
-    const [scan] = await sql<{ funding: string; grid_size: number; credits_used: number; status: string }>("select funding, grid_size, credits_used, status from public.scans");
-    expect(scan).toMatchObject({ funding: "free", grid_size: 1, credits_used: 0, status: "done" });
+    // The same 9 points for the AI grid and the Maps grid, out to the default service area (10 miles).
+    const scans = await sql<{ kind: string; funding: string; grid_size: number; credits_used: number; status: string; radius_miles: string; mode: string }>("select kind, funding, grid_size, credits_used, status, radius_miles, mode from public.scans order by kind");
+    expect(scans).toHaveLength(2);
+    expect(scans[0]).toMatchObject({ kind: "ai", funding: "free", grid_size: 3, credits_used: 0, status: "done" });
+    expect(scans[1]).toMatchObject({ kind: "maps", funding: "free", grid_size: 3, credits_used: 0, status: "done", mode: "live" });
+    expect(scans.map((x) => Number(x.radius_miles))).toEqual([10, 10]);
     expect((await sql<{ plan: string }>("select plan from public.workspaces where id = $1", [u.workspaceId]))[0].plan).toBe("locked");
     expect(Number((await sql<{ usd: string }>("select coalesce(sum(usd),0) as usd from public.spend_log where funding = 'free'"))[0].usd)).toBeGreaterThan(0);
 
@@ -124,8 +128,10 @@ describe("free check report", () => {
     expect(view).not.toBeNull();
     expect(view!.kind).toBe("free_check");
     expect(view!.watermark).toBe(true);
-    expect(view!.ai?.single).toHaveLength(3);
-    expect(view!.maps?.single?.rank).toBe(1);
+    expect(view!.ai?.n).toBe(3);
+    expect(view!.ai?.pointsChecked).toBe(9);
+    expect(view!.maps?.n).toBe(3);
+    expect(view!.maps?.pointsDone).toBe(9);
     expect(view!.brand.hideRankbyai).toBe(false);
     const serialized = JSON.stringify(view);
     expect(serialized).not.toContain(u.workspaceId);

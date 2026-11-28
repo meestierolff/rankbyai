@@ -19,10 +19,12 @@ const post = (url: string, body: unknown, method = "POST") => fetch(url, { metho
 
 interface Estimate { totalUsd: number; credits: number; lines: { label: string; usd: number }[]; runsMapsCheck: boolean; runsAiCheck: boolean }
 
-export function AuditForm({ businesses, credits, locked, hasDataForSeo, defaultBusinessId }: {
+export function AuditForm({ businesses, credits, locked, keysAllowed = true, hasDataForSeo, defaultBusinessId }: {
   businesses: { id: string; name: string; city: string | null; category: string | null }[];
   credits: number;
   locked: boolean;
+  /** False without lifetime access: a scan pack pays with included credits only. */
+  keysAllowed?: boolean;
   hasDataForSeo: boolean;
   defaultBusinessId?: string;
 }) {
@@ -31,7 +33,7 @@ export function AuditForm({ businesses, credits, locked, hasDataForSeo, defaultB
   const [businessId, setBusinessId] = useState(first?.id ?? "");
   const [service, setService] = useState(first?.category ? first.category.toLowerCase() : "");
   const [months, setMonths] = useState(3);
-  const [funding, setFunding] = useState<"byok" | "credits">(hasDataForSeo ? "byok" : "credits");
+  const [funding, setFunding] = useState<"byok" | "credits">(keysAllowed && hasDataForSeo ? "byok" : "credits");
   const [estimate, setEstimate] = useState<Estimate | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -92,10 +94,14 @@ export function AuditForm({ businesses, credits, locked, hasDataForSeo, defaultB
         </label>
         <div className="flex flex-col gap-[6px]">
           <span className={labelClass}>Paid with</span>
-          <Segmented
-            label="Funding" value={funding} onChange={setFunding}
-            options={[{ value: "byok" as const, label: "My own keys" }, { value: "credits" as const, label: "Included scans" }]}
-          />
+          {keysAllowed ? (
+            <Segmented
+              label="Funding" value={funding} onChange={setFunding}
+              options={[{ value: "byok" as const, label: "My own keys" }, { value: "credits" as const, label: "Included scans" }]}
+            />
+          ) : (
+            <span className="text-[15px] text-fg">Included scans, on our API keys</span>
+          )}
           {funding === "credits" ? <span className="text-[13px] text-dim">An audit uses {plural(CREDIT_COST.audit, "credit")}. You have {credits} left.</span> : null}
           {funding === "byok" && !hasDataForSeo ? <span className="text-[13px] text-amber">The audit reads Google profile details through DataForSEO. Add that login in Settings → API keys, or use an included scan.</span> : null}
         </div>

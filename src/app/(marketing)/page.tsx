@@ -8,7 +8,6 @@ import { Faq } from "@/components/marketing/faq";
 import { Features } from "@/components/marketing/features";
 import { FinalCta, StickyBar } from "@/components/marketing/final-cta";
 import { Footer } from "@/components/marketing/footer";
-import { FreeCheck } from "@/components/marketing/free-check";
 import { Header } from "@/components/marketing/header";
 import { Hero } from "@/components/marketing/hero";
 import { LandingView } from "@/components/marketing/landing-view";
@@ -56,7 +55,7 @@ export default async function HomePage() {
         <TopBanner />
         <Header />
         <main>
-          <Hero costs={costs} />
+          <Hero costs={costs} check={{ turnstileSiteKey: miscEnv.turnstileSiteKey(), open: freeCheckOpen(), packsOpen: packs }} />
           <DemoVideo />
           <Problem>
             <Tour />
@@ -70,7 +69,6 @@ export default async function HomePage() {
           <Compare costs={costs} />
           <Calculator />
           <Faq items={faq} />
-          <FreeCheck turnstileSiteKey={miscEnv.turnstileSiteKey()} open={freeCheckOpen()} />
           <IndexResearchLink label="ChatGPT SEO agency index (23 Nov 2026)" />
           <FinalCta />
         </main>

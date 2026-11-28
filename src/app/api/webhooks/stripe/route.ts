@@ -4,6 +4,7 @@ import { dbAdmin } from "@/lib/db/clients";
 import { claimEvent, handleStripeEvent, markEventProcessed, stripeModeAllowed } from "@/lib/stripe-webhook";
 import { sendEmail } from "@/lib/email";
 import { captureServer } from "@/lib/analytics-server";
+import { attributionForWorkspace, recordEvent } from "@/lib/events";
 import { legalEnv, publicEnv } from "@/lib/env";
 import { REFUND_DAYS } from "@/lib/pricing-constants";
 
@@ -41,7 +42,7 @@ export async function POST(request: Request) {
     const outcome = await handleStripeEvent(event, {
       admin,
       onPurchase: async (p) => {
-        await captureServer("purchase_completed", p.workspaceId, { product_key: p.productKey, amount_cents: p.amountCents, seat: p.seat });
+        await recordEvent("purchase_completed", { key: p.orderId, workspaceId: p.workspaceId, plan: p.productKey, amountCents: p.amountCents, attribution: await attributionForWorkspace(p.workspaceId), props: { seat: p.seat } });
         if (!p.email) return;
         const contact = legalEnv.email() || "the address in the footer";
         const lines =

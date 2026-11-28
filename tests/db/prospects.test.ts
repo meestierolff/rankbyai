@@ -83,9 +83,11 @@ describe("a 5-business batch on credits (acceptance)", () => {
       expect(row.business_id && row.maps_scan_id && row.ai_scan_id && row.audit_id && row.report_slug).toBeTruthy();
       expect(row.report_slug!.length).toBeGreaterThanOrEqual(12);
     }
-    const scans = await sql<{ kind: string; grid_size: number; mode: string; funding: string; credits_used: number; status: string }>("select kind, grid_size, mode, funding, credits_used, status from public.scans");
+    const scans = await sql<{ kind: string; grid_size: number; mode: string; funding: string; credits_used: number; status: string; radius_miles: string }>("select kind, grid_size, mode, funding, credits_used, status, radius_miles from public.scans");
     expect(scans).toHaveLength(10);
-    expect(scans.filter((s) => s.kind === "maps").every((s) => s.grid_size === 5 && s.mode === "standard")).toBe(true);
+    // A service area by default (10 miles), never the old tight 2-mile ring.
+    expect(scans.every((s) => Number(s.radius_miles) === 10)).toBe(true);
+    expect(scans.filter((s) => s.kind === "maps").every((s) => s.grid_size === 7 && s.mode === "standard")).toBe(true);
     expect(scans.filter((s) => s.kind === "ai").every((s) => s.grid_size === 3)).toBe(true);
     expect(scans.every((s) => s.funding === "credits" && s.credits_used === 0 && ["done", "partial"].includes(s.status))).toBe(true);
     expect((await sql<{ n: number }>("select count(*)::int as n from public.businesses where source = 'prospect'"))[0].n).toBe(5);
@@ -103,8 +105,8 @@ describe("a 5-business batch on credits (acceptance)", () => {
       const view = (await getReportView(row.report_slug!))!;
       expect(view.kind).toBe("prospect");
       expect(view.business.name).toBe(row.name);
-      expect(view.maps).toMatchObject({ n: 5 });
-      expect(view.maps!.cells).toHaveLength(25);
+      expect(view.maps).toMatchObject({ n: 7, radiusMiles: 10 });
+      expect(view.maps!.cells).toHaveLength(49);
       expect(view.ai).toMatchObject({ n: 3 });
       expect(view.ai!.cells).toHaveLength(9);
       expect(view.audit!.findings.every((f) => f.priority === "P0" || f.priority === "P1")).toBe(true);

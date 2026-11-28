@@ -295,7 +295,7 @@ export const BRIGHTLOCAL_VS_WHITESPARK: FactTable = {
       cells: [
         { text: "14 days, no card", sources: [BL.pricing] },
         { text: "Local Rank Tracker: 14-day free trial. Local Ranking Grids: 200 trial credits, no card", sources: [WS.rankTracker, WS.grids] },
-        { text: "Free check of one business at one point: three AI assistants and its Maps rank, no sign-up, no card" },
+        { text: "Free check of one business across its area (9 points, up to 10 miles out): three AI assistants and its Maps rank, no sign-up, no card" },
       ],
     },
   ],

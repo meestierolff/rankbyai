@@ -4,15 +4,18 @@
  * listings or tooling. Only things that are live go under "shipped". Add an entry with each release.
  */
 export interface Release { date: string; title: string; items: string[] }
+/** An item that is only true while a switch is on: scan packs are listed as shipped only while they are on sale. */
+type Item = string | { text: string; when: "packs" };
+interface Entry { date: string; title: string; items: Item[] }
 
-export const SHIPPED: Release[] = [
+const ENTRIES: Entry[] = [
   {
     date: "2026-11-29",
     title: "Free check across the service area, and scan packs without API keys",
     items: [
       "The free check is now the first thing on the homepage, and it covers the area: 9 points up to 10 miles out (you choose 3 to 25), on ChatGPT, Perplexity, Gemini and Google Maps. The result shows on the same page.",
       "Results and reports lead with the gap: where the business is not named, and who is named instead.",
-      "Scan packs ($19 for 25 credits, $59 for 100) run on our API keys and no longer need lifetime access. A pack bought from a free check starts the full grid for that business right away.",
+      { text: "Scan packs ($19 for 25 credits, $59 for 100) run on our API keys and no longer need lifetime access. A pack bought from a free check starts the full grid for that business right away.", when: "packs" },
       "Prospect reports cover a 10-mile area by default (you choose 2 to 25 miles), with a 7×7 Google Maps grid.",
     ],
   },
@@ -79,6 +82,14 @@ export const SHIPPED: Release[] = [
     ],
   },
 ];
+
+/** What shipped, as true today: items behind a switch are left out while it is off. */
+export function shipped(state: { packsOpen: boolean }): Release[] {
+  return ENTRIES.map((e) => ({
+    date: e.date, title: e.title,
+    items: e.items.flatMap((i) => (typeof i === "string" ? [i] : i.when === "packs" && state.packsOpen ? [i.text] : [])),
+  }));
+}
 
 /** The next three things, in order. Not dated: each ships when it works. */
 export const NEXT: { title: string; detail: string }[] = [

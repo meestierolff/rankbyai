@@ -57,7 +57,7 @@ export function CheckRunner({ businessName }: { businessName: string }) {
       ) : (
         <>
           <p className="m-0 text-[16px] leading-[1.6] text-lp-muted">
-            We are finding the business on Google Maps and asking ChatGPT, Perplexity and Gemini who they recommend at its location. This takes about a minute. Keep this page open.
+            We are finding the business on Google Maps and asking ChatGPT, Perplexity and Gemini who they recommend at 9 points across the area, with its Google Maps rank at each. This takes about a minute. Keep this page open.
           </p>
           <div className="h-[3px] w-full overflow-hidden rounded-full bg-lp-line"><div className="h-full w-1/3 animate-pulse rounded-full bg-lp-fg" /></div>
           {slow ? <p className="m-0 text-[14px] text-lp-dim">Still working. Some assistants take longer to answer.</p> : null}

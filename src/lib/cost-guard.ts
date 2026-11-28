@@ -1,7 +1,7 @@
 import "server-only";
 import { gridSizesText, scanCreditsFor } from "@/lib/cost/credits";
 import { estimateAiGrid, estimateMapsGrid, type EngineRates } from "@/lib/cost/estimate";
-import { costEnv } from "@/lib/env";
+import { costEnv, miscEnv } from "@/lib/env";
 import {
   AI_GRID_SIZES, ENGINE_LABEL, ENGINES, MAPS_GRID_SIZES, type AiGridSize, type Engine, type MapsGridSize, type MapsMode,
 } from "@/lib/pricing-constants";
@@ -113,6 +113,14 @@ export async function workspaceSpendToday(workspaceId: string): Promise<number> 
   return ((data ?? []) as { usd: number | string }[]).reduce((s, r) => s + Number(r.usd), 0);
 }
 
+/** The operator's own workspaces (owner in ADMIN_USER_IDS) are held only by the house cap, not the per-workspace one. */
+async function isOperatorWorkspace(workspaceId: string): Promise<boolean> {
+  const admins = miscEnv.adminUserIds();
+  if (!admins.length) return false;
+  const { data } = await dbAdmin().from("workspaces").select("owner_id").eq("id", workspaceId).maybeSingle();
+  return !!data?.owner_id && admins.includes(data.owner_id);
+}
+
 export const WORKSPACE_CAP_MESSAGE =
   "This workspace has used today's included-scan capacity. It resets at 00:00 UTC and your credits are kept. Run it tomorrow, or on your own API keys.";
 
@@ -129,7 +137,7 @@ export async function houseBudgetCheck(funding: HouseFunding, estUsd: number, wo
   if (spent + estUsd > cap) {
     return { ok: false, message: funding === "free" ? "Today's free checks are used up. Yours is queued for tomorrow." : "Included scans are at today's capacity. Try again tomorrow, or run this scan on your own keys." };
   }
-  if (funding === "credits" && workspaceId) {
+  if (funding === "credits" && workspaceId && !(await isOperatorWorkspace(workspaceId))) {
     const mine = await workspaceSpendToday(workspaceId);
     if (mine + estUsd > env.COST_DAILY_WORKSPACE_CAP_USD) return { ok: false, message: WORKSPACE_CAP_MESSAGE };
   }

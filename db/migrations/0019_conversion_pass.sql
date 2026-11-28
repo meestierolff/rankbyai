@@ -69,4 +69,19 @@ group by e.day, coalesce(e.utm_source, '(none)');
 revoke all on public.funnel_daily from public, anonymous, authenticated;
 grant select on public.funnel_daily to service_role;
 
+-- Workspaces that already did a step before the funnel was measured: their row is written now, on the
+-- date it happened, so a later scan or key does not count as their "first".
+insert into public.funnel_events (name, dedupe_key, day, workspace_id, created_at)
+select 'first_scan_completed', 'first_scan_completed:' || s.workspace_id, (min(s.finished_at) at time zone 'utc')::date, s.workspace_id, min(s.finished_at)
+  from public.scans s
+ where s.status in ('done', 'partial') and s.finished_at is not null and s.workspace_id <> '00000000-0000-4000-8000-00000000fc02'
+ group by s.workspace_id
+on conflict (dedupe_key) do nothing;
+insert into public.funnel_events (name, dedupe_key, day, workspace_id, created_at)
+select 'keys_connected', 'keys_connected:' || c.workspace_id, (min(c.created_at) at time zone 'utc')::date, c.workspace_id, min(c.created_at)
+  from public.api_credentials c
+ where c.status = 'valid'
+ group by c.workspace_id
+on conflict (dedupe_key) do nothing;
+
 notify pgrst, 'reload schema';

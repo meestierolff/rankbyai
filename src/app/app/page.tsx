@@ -84,9 +84,10 @@ export default async function DashboardPage() {
           hint={lifetime ? (seat ? `${seat} · paid once, no renewal` : "Paid once. No renewal.") : <Link href="/app/billing" className="text-fg underline underline-offset-2">{credits > 0 ? "Add lifetime access" : "See options"}</Link>}
           tone={lifetime ? "good" : undefined}
         />
-        <StatTile label="API keys connected" value={`${valid}/4`} hint={keysHint(valid, credits, includedOpen)} />
+        {/* Own keys come with lifetime access; a pack-only workspace never sees a key prompt. */}
+        {lifetime ? <StatTile label="API keys connected" value={`${valid}/4`} hint={keysHint(valid, credits, includedOpen)} /> : null}
         <StatTile label="Included scan credits" value={credits} hint="Never expire" />
-        <StatTile label="Spent on your keys this month" value={fmtUsd(spend)} hint="From scan actuals. Billed by your vendors, not by us." />
+        {lifetime ? <StatTile label="Spent on your keys this month" value={fmtUsd(spend)} hint="From scan actuals. Billed by your vendors, not by us." /> : null}
       </div>
 
       <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[1.4fr_1fr]">
@@ -117,24 +118,26 @@ export default async function DashboardPage() {
           )}
         </Panel>
 
-        <Panel title="API keys" action={<Link href="/app/settings/keys" className="text-[13px] text-muted-foreground no-underline hover:text-fg">Manage →</Link>}>
-          <ul className="m-0 flex list-none flex-col gap-3 p-0">
-            {PROVIDERS.map((p) => {
-              const k = keys.find((x) => x.provider === p.key);
-              return (
-                <li key={p.key} className="flex items-center justify-between gap-3">
-                  <span className="flex min-w-0 flex-col">
-                    <span className="text-[15px] font-medium">{p.label}</span>
-                    <span className="truncate text-[13px] text-dim">
-                      {k ? `${k.hint ?? "saved"}${k.last_balance_usd != null ? ` · balance ${fmtUsd(k.last_balance_usd)}` : ""}` : p.use}
+        {lifetime ? (
+          <Panel title="API keys" action={<Link href="/app/settings/keys" className="text-[13px] text-muted-foreground no-underline hover:text-fg">Manage →</Link>}>
+            <ul className="m-0 flex list-none flex-col gap-3 p-0">
+              {PROVIDERS.map((p) => {
+                const k = keys.find((x) => x.provider === p.key);
+                return (
+                  <li key={p.key} className="flex items-center justify-between gap-3">
+                    <span className="flex min-w-0 flex-col">
+                      <span className="text-[15px] font-medium">{p.label}</span>
+                      <span className="truncate text-[13px] text-dim">
+                        {k ? `${k.hint ?? "saved"}${k.last_balance_usd != null ? ` · balance ${fmtUsd(k.last_balance_usd)}` : ""}` : p.use}
+                      </span>
                     </span>
-                  </span>
-                  <StatusChip tone={!k ? "idle" : k.status === "valid" ? "good" : k.status === "invalid" ? "bad" : "warn"}>{k ? k.status : "not set"}</StatusChip>
-                </li>
-              );
-            })}
-          </ul>
-        </Panel>
+                    <StatusChip tone={!k ? "idle" : k.status === "valid" ? "good" : k.status === "invalid" ? "bad" : "warn"}>{k ? k.status : "not set"}</StatusChip>
+                  </li>
+                );
+              })}
+            </ul>
+          </Panel>
+        ) : null}
       </div>
     </>
   );

@@ -149,7 +149,7 @@ export async function SeoArticle({ page }: { page: SeoPage }) {
         <section className="flex flex-col gap-5 rounded-2xl border border-border bg-surface p-[clamp(20px,3vw,36px)]">
           <h2 className="m-0 text-[clamp(22px,2.6vw,30px)] leading-[1.15] font-semibold tracking-[-0.02em]">See a real result before you decide</h2>
           <p className="m-0 max-w-[720px] text-[16px] leading-relaxed text-muted-foreground">
-            The free check asks three AI assistants who they recommend at one business&apos;s own location, and looks up its Google Maps rank there. AI answers vary between runs, places and time.
+            The free check asks three AI assistants who they recommend at 9 points across a business&apos;s area, up to 10 miles out, and looks up its Google Maps rank at the same points. AI answers vary between runs, places and time.
           </p>
           {!page.ctaLabel ? <div><CtaLink href="/#free-check" size="md">Run a free check</CtaLink></div> : null}
           <nav aria-label="Related pages" className="flex flex-wrap gap-x-5 gap-y-2 text-[15px]">

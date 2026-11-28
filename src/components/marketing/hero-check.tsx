@@ -300,12 +300,12 @@ function CheckResult({ summary: s, packsOpen }: { summary: CheckSummary; packsOp
       <div className="flex flex-col gap-3 border-t border-lp-line pt-5">
         <div className="flex flex-wrap gap-3">
           {packsOpen ? (
-            <a href={signupThen("/app/get?product=pack_25")} className={creamClass("md")}>
+            <a href={signupThen("/app/get/pack_25")} className={creamClass("md")}>
               <span>Full grid for this business, ${pack.priceCents / 100}, no API keys</span><span aria-hidden>→</span>
             </a>
           ) : null}
           {lifetime ? (
-            <a href={signupThen("/app/get?product=lifetime")} className={packsOpen ? outlineClass("px-4 py-[11px]") : creamClass("md")}>
+            <a href={signupThen("/app/get/lifetime")} className={packsOpen ? outlineClass("px-4 py-[11px]") : creamClass("md")}>
               <span>Lifetime, {fmtPrice(lifetime.currentPriceUsd)}, bring your own keys</span>
             </a>
           ) : null}

@@ -342,7 +342,7 @@ export function ScanForm({
           </div>
         ) : null}
 
-        {consistency ? null : <div className="flex flex-col gap-[6px]">
+        {consistency || !keysAllowed ? null : <div className="flex flex-col gap-[6px]">
           <span className={labelClass}>Repeat</span>
           <Segmented
             label="Repeat" value={repeat} onChange={setRepeat}

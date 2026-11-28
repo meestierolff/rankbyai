@@ -10,7 +10,7 @@ export function CheckoutNote() {
   const [product, setProduct] = useState<string | null>(null);
   useEffect(() => {
     const next = new URLSearchParams(window.location.search).get("next") ?? "";
-    const m = next.match(/^\/app\/get\?product=(pack_25|pack_100|lifetime)$/);
+    const m = next.match(/^\/app\/get\/(pack_25|pack_100|lifetime)$/);
     const t = setTimeout(() => setProduct(m ? m[1] : null), 0);
     return () => clearTimeout(t);
   }, []);

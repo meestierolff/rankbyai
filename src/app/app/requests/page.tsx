@@ -3,7 +3,7 @@ import { LocalTime } from "@/components/app/local-time";
 import { ErrorState, PageHeader, Panel, StatusChip } from "@/components/app/ui";
 import { NewRequest, VoteButton } from "@/components/app/workspace-client";
 import { requireSession } from "@/lib/auth";
-import { CHANGELOG } from "@/lib/changelog";
+import { changelog } from "@/lib/changelog";
 import { currentUserDb } from "@/lib/db/session";
 
 export const metadata: Metadata = { title: "Requests" };
@@ -41,7 +41,7 @@ export default async function Page() {
         </Panel>
         <Panel title="Changelog">
           <ul className="m-0 flex list-none flex-col gap-5 p-0">
-            {CHANGELOG.map((c) => (
+            {changelog().map((c) => (
               <li key={c.date} className="flex flex-col gap-2">
                 <span className="text-[15px] font-semibold">{c.title} <LocalTime iso={c.date} mode="date" className="font-mono text-[12px] font-normal text-dim" /></span>
                 <ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-[14px] leading-normal text-muted-foreground">{c.items.map((i) => <li key={i}>{i}</li>)}</ul>

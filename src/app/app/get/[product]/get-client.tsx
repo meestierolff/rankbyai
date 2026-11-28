@@ -3,19 +3,16 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
-type Product = "pack_25" | "pack_100" | "lifetime";
-const PRODUCTS: readonly Product[] = ["pack_25", "pack_100", "lifetime"];
+export type Product = "pack_25" | "pack_100" | "lifetime";
 
-/** Starts the checkout named in ?product= (default: the $19 pack) and sends the browser to Stripe. */
-export function GetClient() {
+/** Starts the checkout for `product` and sends the browser to Stripe. */
+export function GetClient({ product }: { product: Product }) {
   const [error, setError] = useState<string | null>(null);
   const started = useRef(false);
 
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    const raw = new URLSearchParams(window.location.search).get("product");
-    const product: Product = PRODUCTS.includes(raw as Product) ? (raw as Product) : "pack_25";
     (async () => {
       try {
         let expected: number | undefined;
@@ -36,7 +33,7 @@ export function GetClient() {
         setError("Checkout could not start. You were not charged.");
       }
     })();
-  }, []);
+  }, [product]);
 
   return (
     <div className="mx-auto flex max-w-[560px] flex-col items-start gap-4 pt-10" aria-live="polite">

@@ -31,7 +31,9 @@ export async function POST(request: Request) {
     const admin = dbAdmin();
     const { data: source } = await admin.from("reports").select("*").eq("share_slug", slug).eq("workspace_id", ctx.workspace.id).eq("revoked", false).maybeSingle();
     if (!source) return err(404, "not_found", "No live report with that link in your workspace.");
-    if (source.kind === "free_check") return err(400, "invalid_report", "Free checks cannot be branded.");
+    // Prospect reports only: they are fixed snapshots. A live share link follows the business's latest scans, and
+    // regenerating it revokes every share link of that business, which would also kill the branded copy.
+    if (source.kind !== "prospect") return err(400, "invalid_report", "Only prospect reports can be branded. Run one under Prospects (named mode), then paste its link.");
 
     const brand = { name: b.name, color: b.color || null, website: b.website || null, logo_url: b.logo_url || null };
     const newSlug = randomToken(12);

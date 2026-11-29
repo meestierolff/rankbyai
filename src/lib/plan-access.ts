@@ -8,7 +8,7 @@
  * white-label branding, custom domains, API keys, schedules, prospect mode, the citation workflow.
  */
 export type Plan = "locked" | "lifetime";
-export type RunFunding = "byok" | "credits" | "free" | "internal";
+export type RunFunding = "byok" | "credits" | "free" | "internal" | "plan";
 
 /** May this workspace start a run paid this way? Free checks and our own internal runs are not gated by plan. */
 export const canRunWith = (plan: Plan, funding: RunFunding): boolean => plan === "lifetime" || funding !== "byok";

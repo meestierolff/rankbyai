@@ -140,6 +140,8 @@ export const costEnv = group(
     COST_DAILY_HOUSE_CAP_USD: num(40),
     /** House spend on included scans per UTC day for one workspace, so one buyer cannot use up the day for everyone. */
     COST_DAILY_WORKSPACE_CAP_USD: num(8),
+    /** House spend per UTC day on all pitch plans' deliveries together (lib/pitch); each report is also capped at $0.75. */
+    COST_DAILY_PLAN_CAP_USD: num(30),
     /** About 62 free checks a day at the measured $0.16 each (AI 3×3 + Maps rank at the same 9 points). */
     COST_DAILY_FREE_CAP_USD: num(10),
     /** Hard monthly ceiling for all free checks together (UTC calendar month). */
@@ -153,6 +155,7 @@ export const costEnv = group(
     COST_MAX_PER_CREDIT_USD: process.env.COST_MAX_PER_CREDIT_USD,
     COST_DAILY_HOUSE_CAP_USD: process.env.COST_DAILY_HOUSE_CAP_USD,
     COST_DAILY_WORKSPACE_CAP_USD: process.env.COST_DAILY_WORKSPACE_CAP_USD,
+    COST_DAILY_PLAN_CAP_USD: process.env.COST_DAILY_PLAN_CAP_USD,
     COST_DAILY_FREE_CAP_USD: process.env.COST_DAILY_FREE_CAP_USD,
     COST_MONTHLY_FREE_CAP_USD: process.env.COST_MONTHLY_FREE_CAP_USD,
     FREE_CHECKS_PER_EMAIL: process.env.FREE_CHECKS_PER_EMAIL,

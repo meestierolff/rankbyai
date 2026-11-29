@@ -4,6 +4,7 @@ import { AppShell, ShellSkeleton } from "@/components/app/app-shell";
 import { PageHeader, Panel, StatTile, StatusChip, fmtDateTime, fmtUsd } from "@/components/app/ui";
 import { requireAdmin } from "@/lib/auth";
 import { ConciergeForm } from "./concierge-form";
+import { AdminPitchForm } from "@/components/app/pitch-client";
 import { costEnv } from "@/lib/env";
 import { fmtPrice } from "@/lib/ladder";
 import { fetchOfferFresh } from "@/lib/offer";
@@ -99,6 +100,13 @@ async function Admin() {
           Run the report on your own account first (Prospects, named mode, 10-mile area by default), then paste its link here. You get a new link with the agency&apos;s name, colour, website and logo and no RankbyAI marks, plus its pitch image, to attach to a DM. The original link and your workspace branding do not change.
         </p>
         <ConciergeForm />
+      </Panel>
+
+      <Panel title="Pitch plan: switch on for an agency" className="mt-6">
+        <p className="mt-0 mb-4 text-[14px] leading-normal text-muted-foreground">
+          Until subscriptions are on sale, a plan is switched on here by the owner&apos;s sign-in email. The month starts now; the agency finishes the setup under Pitch plan. Reports run on our keys under the plan&apos;s own daily cap (COST_DAILY_PLAN_CAP_USD), each held to $0.75.
+        </p>
+        <AdminPitchForm />
       </Panel>
 
       <Panel title="Orders" className="mt-6">

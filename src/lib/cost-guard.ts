@@ -98,7 +98,7 @@ export async function runningScanCount(workspaceId: string): Promise<number> {
   return count ?? 0;
 }
 
-export type HouseFunding = "credits" | "free" | "internal";
+export type HouseFunding = "credits" | "free" | "internal" | "plan";
 
 export async function houseSpendToday(funding: HouseFunding): Promise<number> {
   const { data } = await dbAdmin().rpc("house_spend");
@@ -132,10 +132,12 @@ export const WORKSPACE_CAP_MESSAGE =
 export async function houseBudgetCheck(funding: HouseFunding, estUsd: number, workspaceId?: string | null): Promise<{ ok: boolean; message?: string }> {
   if (funding === "internal") return { ok: true };
   const env = costEnv.get();
-  const cap = funding === "free" ? env.COST_DAILY_FREE_CAP_USD : env.COST_DAILY_HOUSE_CAP_USD;
+  // A pitch plan's deliveries have their own daily cap (each report is also held to its own cost cap,
+  // lib/pitch), so subscribers and pack buyers never take each other's capacity.
+  const cap = funding === "free" ? env.COST_DAILY_FREE_CAP_USD : funding === "plan" ? env.COST_DAILY_PLAN_CAP_USD : env.COST_DAILY_HOUSE_CAP_USD;
   const spent = await houseSpendToday(funding);
   if (spent + estUsd > cap) {
-    return { ok: false, message: funding === "free" ? "Today's free checks are used up. Yours is queued for tomorrow." : "Included scans are at today's capacity. Try again tomorrow, or run this scan on your own keys." };
+    return { ok: false, message: funding === "free" ? "Today's free checks are used up. Yours is queued for tomorrow." : funding === "plan" ? "Today's report capacity is used up. The next reports follow tomorrow." : "Included scans are at today's capacity. Try again tomorrow, or run this scan on your own keys." };
   }
   if (funding === "credits" && workspaceId && !(await isOperatorWorkspace(workspaceId))) {
     const mine = await workspaceSpendToday(workspaceId);

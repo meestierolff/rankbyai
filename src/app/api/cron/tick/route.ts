@@ -3,6 +3,7 @@ import { revalidateTag } from "next/cache";
 import { failStalledAudits } from "@/lib/audit/run";
 import { cronEnv } from "@/lib/env";
 import { cleanUpFreeChecks } from "@/lib/free-check-public";
+import { chainPitchRun, findActivePlans } from "@/lib/pitch/deliver";
 import { findOpenBatches, processBatch } from "@/lib/prospects/batch";
 import { rebuildRegionalPages } from "@/lib/regional";
 import { runDueSchedules } from "@/lib/schedules";
@@ -41,6 +42,11 @@ export async function GET(request: Request) {
   const batches = await findOpenBatches(3);
   await Promise.all(batches.map((id) => processBatch(id, 150_000).catch(() => undefined)));
   report.batches_continued = batches.length;
+
+  // 5b. Pitch plans: each active plan opens today's reports in a run of its own.
+  const plans = await findActivePlans(50).catch(() => [] as string[]);
+  const started = await Promise.all(plans.map((ws) => chainPitchRun(ws, 0)));
+  report.pitch_plans_started = started.filter(Boolean).length;
 
   // 6. Public regional pages are rebuilt from the scans that may be published.
   report.regional = await rebuildRegionalPages().catch(() => ({ pages: 0, indexable: 0, announced: 0 }));

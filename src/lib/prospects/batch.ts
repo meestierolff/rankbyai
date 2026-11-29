@@ -31,7 +31,7 @@ const AI_GRID = 3;
 export const PROSPECT_RADII = [2, 5, 10, 15, 25] as const;
 export const PROSPECT_DEFAULT_RADIUS = 10;
 export const prospectRadius = (v: unknown): number => ((PROSPECT_RADII as readonly number[]).includes(Number(v)) ? Number(v) : PROSPECT_DEFAULT_RADIUS);
-type BatchFunding = Extract<Funding, "byok" | "credits">;
+type BatchFunding = Extract<Funding, "byok" | "credits" | "plan">;
 
 /** What the user selected: a Google Maps listing. All fields come from the discovery or CSV lookup. */
 export interface Candidate {
@@ -231,6 +231,30 @@ export async function createBatch(input: CreateBatchInput): Promise<CreateBatchR
   return { ok: true, batchId: batch.id, estimate };
 }
 
+/**
+ * A pitch plan's report (lib/pitch): a batch of one business, on our keys under the plan's own funding.
+ * No credits are reserved and none are refunded: the plan pays per report, held to its cost cap.
+ */
+export async function createPlanBatch(input: { workspaceId: string; niche: string; city: string | null; country: string; candidate: Candidate; radiusMiles: number; mode: "search" | "csv" }): Promise<string> {
+  const { data, error } = await dbAdmin()
+    .from("prospect_batches")
+    .insert({ workspace_id: input.workspaceId, mode: input.mode, niche: input.niche, city: input.city, country: input.country, funding: "plan", total: 1, credits_reserved: 0, status: "queued", rows: [{ ...input.candidate, idx: 0, status: "queued" }], radius_miles: input.radiusMiles })
+    .select("id").single<{ id: string }>();
+  if (error || !data) throw new Error("plan batch insert failed");
+  return data.id;
+}
+
+/** A scan finished (a DataForSEO pingback): continue the open batch it belongs to, if no worker holds it. */
+export async function continueBatchOfScan(scanId: string, budgetMs = 45_000): Promise<void> {
+  const now = new Date().toISOString();
+  const admin = dbAdmin();
+  for (const key of ["maps_scan_id", "ai_scan_id"] as const) {
+    const { data } = await admin.from("prospect_batches").select("id").in("status", ["queued", "running"]).or(`lease_until.is.null,lease_until.lt.${now}`).contains("rows", JSON.stringify([{ [key]: scanId }])).limit(1); // jsonb: a JSON string, not an array literal
+    const id = ((data ?? []) as { id: string }[])[0]?.id;
+    if (id) return processBatch(id, budgetMs);
+  }
+}
+
 // ───────────────────────── process ─────────────────────────
 
 interface BatchRecord {
@@ -292,6 +316,8 @@ export async function processBatch(batchId: string, budgetMs = 200_000): Promise
       await admin.from("prospect_batches").update({
         rows, done: rows.length - failed, failed, status: failed === rows.length ? "failed" : failed > 0 ? "partial" : "done", lease_until: null, finished_at: new Date().toISOString(),
       }).eq("id", batch.id);
+      // A pitch plan's report is delivered as soon as its batch finishes (imported here to avoid a cycle).
+      if (batch.funding === "plan") await (await import("@/lib/pitch/deliver")).settleSlotsOfBatch(batch.id).catch(() => undefined);
     } else {
       await admin.from("prospect_batches").update({ rows, done: rows.filter((r) => r.status === "done").length, failed, lease_until: null }).eq("id", batch.id);
     }

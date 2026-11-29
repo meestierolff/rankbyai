@@ -116,7 +116,8 @@ function loadHouse(): ProviderCredentials {
   return creds;
 }
 
-export type Funding = "byok" | "credits" | "free" | "internal";
+/** `plan`: a pitch plan's monthly reports (lib/pitch), on our keys, with its own daily cap. */
+export type Funding = "byok" | "credits" | "free" | "internal" | "plan";
 
 export async function resolveCredentials(workspaceId: string | null, funding: Funding): Promise<ProviderCredentials> {
   if (isMockMode()) return { dataforseo: { login: "mock", password: "mock" }, openai: "mock", perplexity: "mock", gemini: "mock" };

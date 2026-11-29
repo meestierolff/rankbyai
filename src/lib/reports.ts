@@ -144,7 +144,9 @@ async function buildReportView(report: any): Promise<ReportView | null> {
   const lifetime = ws?.plan === "lifetime";
   // A link branded for one recipient (the operator's concierge reports, /admin): its own brand fields
   // replace the workspace's on this link only. Validated again here, like the workspace fields.
-  const override = lifetime ? conciergeBrand(report.data?.brand_override) : null;
+  // A pitch plan's report (lib/pitch) carries the agency's brand from the day it was delivered, so a
+  // link the agency already sent keeps it even after the plan ends.
+  const override = lifetime || report.data?.pitch_slot ? conciergeBrand(report.data?.brand_override) : null;
   let logoUrl: string | null = null;
   // Brand fields are owner-editable, so they are validated again here, at the point of use:
   // the logo must live in the workspace's own folder and the website must be a plain http(s) link.

@@ -1,6 +1,7 @@
 import "server-only";
 import { recordFirstScan } from "@/lib/events";
 import { FREE_CHECK_SYSTEM_WORKSPACE } from "@/lib/free-check-input";
+import { PITCH_SCREEN_WORKSPACE } from "@/lib/pitch/screen-label";
 import { canRunWith, KEYS_NEED_LIFETIME } from "@/lib/plan-access";
 import { createHmac } from "node:crypto";
 import { creditsFor, estimateScan, houseBudgetCheck, houseCapUsd, logHouseSpend, runningScanCount, validateSpec, BYOK_MAX_RUNNING_SCANS, type Estimate, type HouseFunding, type ScanSpec } from "@/lib/cost-guard";
@@ -27,6 +28,9 @@ import { normalizeSkip } from "./skip";
 import { summarizeAi, summarizeMaps, type AiSampleRow, type MapsPointRow } from "./summary";
 import { parseRunLabel, RUN_ROLES, runLabel } from "./consistency";
 import { validatePackPrompt } from "@/lib/packs/prompts";
+
+/** Workspaces with no members (free checks, pitch plan screening): never a customer's first scan. */
+const SYSTEM_WORKSPACES = new Set([FREE_CHECK_SYSTEM_WORKSPACE, PITCH_SCREEN_WORKSPACE]);
 
 /**
  * Scan engine (brief 7.2, 7.3, 10.2).
@@ -623,7 +627,7 @@ async function finalizeIfComplete(scan: ScanRow, business: BusinessRow) {
       status, summary: { ...base, ...summary }, actual_cost_usd: cost, finished_at: new Date().toISOString(), lease_until: null,
       error: status === "failed" ? "No engine returned an answer. Check your API keys." : null,
     }).eq("id", scan.id).in("status", ["queued", "running"]);
-    if (status !== "failed" && scan.workspace_id !== FREE_CHECK_SYSTEM_WORKSPACE) await recordFirstScan(scan.workspace_id, { kind: scan.kind, funding: scan.funding });
+    if (status !== "failed" && !SYSTEM_WORKSPACES.has(scan.workspace_id)) await recordFirstScan(scan.workspace_id, { kind: scan.kind, funding: scan.funding });
     return;
   }
 
@@ -641,7 +645,7 @@ async function finalizeIfComplete(scan: ScanRow, business: BusinessRow) {
     status, summary: { ...base, ...summary }, actual_cost_usd: cost, finished_at: new Date().toISOString(), lease_until: null,
     error: status === "failed" ? "No point returned results. Check your DataForSEO login and balance." : null,
   }).eq("id", scan.id).in("status", ["queued", "running"]);
-  if (status !== "failed" && scan.workspace_id !== FREE_CHECK_SYSTEM_WORKSPACE) await recordFirstScan(scan.workspace_id, { kind: scan.kind, funding: scan.funding });
+  if (status !== "failed" && !SYSTEM_WORKSPACES.has(scan.workspace_id)) await recordFirstScan(scan.workspace_id, { kind: scan.kind, funding: scan.funding });
 }
 
 /** Scans that are queued or running with no live worker (timeout, deploy, crash). Called by cron. */

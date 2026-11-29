@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { AppShell, ShellSkeleton } from "@/components/app/app-shell";
 import { PageHeader, Panel, StatTile, StatusChip, fmtDateTime, fmtUsd } from "@/components/app/ui";
 import { requireAdmin } from "@/lib/auth";
+import { ConciergeForm } from "./concierge-form";
 import { costEnv } from "@/lib/env";
 import { fmtPrice } from "@/lib/ladder";
 import { fetchOfferFresh } from "@/lib/offer";
@@ -27,14 +28,17 @@ async function Admin() {
   const admin = dbAdmin();
   const env = costEnv.get();
   const since = hoursAgoIso(24);
-  const [{ data: spendRows }, offer, { data: orders }, { data: failed }, { count: freeToday }, { count: queued }] = await Promise.all([
+  const funnelSince = hoursAgoIso(30 * 24).slice(0, 10);
+  const [{ data: spendRows }, offer, { data: orders }, { data: failed }, { count: freeToday }, { count: queued }, { data: funnelRows }] = await Promise.all([
     admin.rpc("house_spend"),
     fetchOfferFresh(),
     admin.from("orders").select("id, email, product_key, amount_cents, tax_cents, status, ladder_seat, created_at").order("created_at", { ascending: false }).limit(50),
     admin.from("scans").select("id, kind, funding, status, error, created_at").in("status", ["failed", "partial"]).gte("created_at", since).order("created_at", { ascending: false }).limit(25),
     admin.from("free_checks").select("id", { count: "exact", head: true }).gte("created_at", since),
     admin.from("free_checks").select("id", { count: "exact", head: true }).eq("status", "queued_tomorrow"),
+    admin.from("funnel_daily").select("*").gte("day", funnelSince).order("day", { ascending: false }).limit(400),
   ]);
+  const funnel = (funnelRows ?? []) as FunnelRow[];
   const spend = (spendRows ?? []) as { funding: string; provider: string; usd: number }[];
   const total = (f: string) => spend.filter((r) => r.funding === f).reduce((s, r) => s + Number(r.usd), 0);
   const list = (orders ?? []) as { id: string; email: string | null; product_key: string; amount_cents: number; tax_cents: number; status: string; ladder_seat: number | null; created_at: string }[];
@@ -83,6 +87,20 @@ async function Admin() {
         </Panel>
       </div>
 
+      <Panel title="Funnel, last 30 days (per day and utm_source)" className="mt-6">
+        <FunnelTable rows={funnel} />
+        <p className="mt-3 mb-0 text-[13px] leading-normal text-dim">
+          One row per action from funnel_events (unique per action, written by the server). utm_source is the first-touch campaign: visitors in the EU and UK are counted under (none) unless they accepted analytics. SQL: <code className="font-mono">select * from funnel_daily order by day desc</code>.
+        </p>
+      </Panel>
+
+      <Panel title="Concierge: brand a report for a prospect" className="mt-6">
+        <p className="mt-0 mb-4 text-[14px] leading-normal text-muted-foreground">
+          Run the report on your own account first (Prospects, named mode, 10-mile area by default), then paste its link here. You get a new link with the agency&apos;s name, colour, website and logo and no RankbyAI marks, plus its pitch image, to attach to a DM. The original link and your workspace branding do not change.
+        </p>
+        <ConciergeForm />
+      </Panel>
+
       <Panel title="Orders" className="mt-6">
         {list.length === 0 ? <p className="m-0 text-[15px] text-muted-foreground">No orders yet.</p> : (
           <div className="overflow-x-auto">
@@ -106,5 +124,49 @@ async function Admin() {
         )}
       </Panel>
     </AppShell>
+  );
+}
+
+type FunnelRow = {
+  day: string; utm_source: string; free_check_started: number; free_check_completed: number; signup_completed: number; keys_connected: number;
+  first_scan_completed: number; report_shared: number; checkout_started: number; purchase_completed: number; revenue_cents: number;
+};
+const FUNNEL_COLS: { key: keyof FunnelRow; label: string }[] = [
+  { key: "free_check_started", label: "Check started" }, { key: "free_check_completed", label: "Check done" }, { key: "signup_completed", label: "Signup" },
+  { key: "keys_connected", label: "Keys" }, { key: "first_scan_completed", label: "First scan" }, { key: "report_shared", label: "Shared" },
+  { key: "checkout_started", label: "Checkout" }, { key: "purchase_completed", label: "Purchase" },
+];
+
+function FunnelTable({ rows }: { rows: FunnelRow[] }) {
+  if (!rows.length) return <p className="m-0 text-[15px] text-muted-foreground">No funnel events in the last 30 days.</p>;
+  const total = (k: keyof FunnelRow) => rows.reduce((s, r) => s + Number(r[k] ?? 0), 0);
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[880px] border-collapse text-left text-[13.5px]">
+        <thead>
+          <tr className="text-[12px] text-dim uppercase">
+            <th scope="col" className="py-2 pr-3 font-medium">Day</th>
+            <th scope="col" className="py-2 pr-3 font-medium">utm_source</th>
+            {FUNNEL_COLS.map((c) => <th key={c.key} scope="col" className="py-2 pr-3 text-right font-medium">{c.label}</th>)}
+            <th scope="col" className="py-2 text-right font-medium">Revenue</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr className="border-t border-line font-medium">
+            <td className="py-2 pr-3" colSpan={2}>All</td>
+            {FUNNEL_COLS.map((c) => <td key={c.key} className="py-2 pr-3 text-right font-mono">{total(c.key)}</td>)}
+            <td className="py-2 text-right font-mono">{fmtUsd(total("revenue_cents") / 100)}</td>
+          </tr>
+          {rows.map((r) => (
+            <tr key={`${r.day}-${r.utm_source}`} className="border-t border-line">
+              <td className="py-2 pr-3 font-mono">{String(r.day).slice(0, 10)}</td>
+              <td className="max-w-[180px] truncate py-2 pr-3 text-muted-foreground">{r.utm_source}</td>
+              {FUNNEL_COLS.map((c) => <td key={c.key} className="py-2 pr-3 text-right font-mono">{Number(r[c.key] ?? 0)}</td>)}
+              <td className="py-2 text-right font-mono">{fmtUsd(Number(r.revenue_cents ?? 0) / 100)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

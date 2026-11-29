@@ -17,15 +17,20 @@ import { pitchOpener } from "./opener";
 
 /**
  * Prospect mode (brief 7.7): find businesses, then build a report for each one:
- * Maps 5×5 (standard queue) + AI 3×3 + a quick audit + a factual opener. 2 credits each, or own keys.
+ * Maps 7×7 (standard queue) + AI 3×3 + a quick audit + a factual opener. 2 credits each, or own keys.
+ * The grids reach a service area (default 10 miles from the business, chosen per batch): a 2-mile
+ * grid can say "named everywhere" while the business is missing a few miles out (28 Nov 2026).
  *
  * A batch is worked on over several invocations (the Maps queue answers after minutes). One worker
  * at a time holds it; every step is safe to repeat.
  */
 export const BATCH_MAX = 200;
-const MAPS_GRID = 5;
+const MAPS_GRID = 7;
 const AI_GRID = 3;
-const RADIUS_MILES = 2;
+/** Miles from the business to the edge of a prospect report's grids. */
+export const PROSPECT_RADII = [2, 5, 10, 15, 25] as const;
+export const PROSPECT_DEFAULT_RADIUS = 10;
+export const prospectRadius = (v: unknown): number => ((PROSPECT_RADII as readonly number[]).includes(Number(v)) ? Number(v) : PROSPECT_DEFAULT_RADIUS);
 type BatchFunding = Extract<Funding, "byok" | "credits">;
 
 /** What the user selected: a Google Maps listing. All fields come from the discovery or CSV lookup. */
@@ -169,6 +174,8 @@ export interface CreateBatchInput {
   country: string;
   candidates: Candidate[];
   funding: BatchFunding;
+  /** Miles from each business to the edge of its grids (PROSPECT_RADII; default 10). */
+  radiusMiles?: number | null;
   confirm: boolean;
 }
 
@@ -192,12 +199,15 @@ export async function createBatch(input: CreateBatchInput): Promise<CreateBatchR
   if (!input.confirm) return { ok: false, status: 409, error: "confirmation_required", message: "Review the estimate, then confirm to run.", estimate };
 
   if (input.plan !== "lifetime") return { ok: false, status: 403, error: "lifetime_required", message: "Prospect reports need lifetime access.", estimate };
+  if (input.radiusMiles != null && !(PROSPECT_RADII as readonly number[]).includes(Number(input.radiusMiles))) {
+    return { ok: false, status: 400, error: "invalid_radius", message: `The radius is one of ${PROSPECT_RADII.join(", ")} miles.`, estimate };
+  }
   if (!creds.dataforseo) {
     return { ok: false, status: input.funding === "byok" ? 400 : 503, error: "missing_key", estimate,
       message: input.funding === "byok" ? "Prospect reports need your DataForSEO login (Settings → API keys), or use included scans." : "Included scans are not available right now." };
   }
   if (input.funding === "credits") {
-    const budget = await houseBudgetCheck("credits", estimate.totalUsd);
+    const budget = await houseBudgetCheck("credits", estimate.totalUsd, input.workspaceId);
     if (!budget.ok) return { ok: false, status: 429, error: "daily_cap", message: budget.message ?? "Daily capacity reached.", estimate };
   }
   const { count: running } = await admin.from("prospect_batches").select("id", { count: "exact", head: true }).eq("workspace_id", input.workspaceId).in("status", ["queued", "running"]);
@@ -207,7 +217,7 @@ export async function createBatch(input: CreateBatchInput): Promise<CreateBatchR
   const credits = input.funding === "credits" ? estimate.credits : 0;
   const { data: batch, error } = await admin
     .from("prospect_batches")
-    .insert({ workspace_id: input.workspaceId, mode: input.mode, niche, city: input.city, country: input.country, funding: input.funding, total: rows.length, credits_reserved: credits, status: "queued", rows })
+    .insert({ workspace_id: input.workspaceId, mode: input.mode, niche, city: input.city, country: input.country, funding: input.funding, total: rows.length, credits_reserved: credits, status: "queued", rows, radius_miles: prospectRadius(input.radiusMiles) })
     .select("id").single<{ id: string }>();
   if (error || !batch) return { ok: false, status: 500, error: "server_error", message: "The batch could not be created. Nothing was charged.", estimate };
 
@@ -234,6 +244,7 @@ interface BatchRecord {
   credits_reserved: number;
   status: string;
   rows: BatchRow[];
+  radius_miles?: number | string | null;
 }
 
 const terminal = (r: BatchRow) => r.status === "done" || r.status === "failed";
@@ -308,7 +319,8 @@ async function advance(row: BatchRow, batch: BatchRecord, plan: "locked" | "life
     row.business_id = data.id;
   }
 
-  const common = { workspaceId: batch.workspace_id, plan, businessId: row.business_id, keyword: batch.niche, radiusMiles: RADIUS_MILES, funding: batch.funding, noCharge: true, confirm: true };
+  const radiusMiles = batch.radius_miles == null ? PROSPECT_DEFAULT_RADIUS : Number(batch.radius_miles);
+  const common = { workspaceId: batch.workspace_id, plan, businessId: row.business_id, keyword: batch.niche, radiusMiles, funding: batch.funding, noCharge: true, confirm: true };
   if (!row.maps_scan_id) {
     const r = await createScan({ ...common, spec: { kind: "maps", grid: MAPS_GRID, mode: "standard" } });
     if (!r.ok) throw new Error(`maps scan: ${r.error}`);

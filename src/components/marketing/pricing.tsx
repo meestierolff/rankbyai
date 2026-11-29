@@ -168,7 +168,7 @@ export function Pricing({ costs, packsOpen = false }: { costs: ScenarioCosts; pa
           <div className="rounded-2xl border border-lp-line-2 p-[22px]">
             <p className="m-0 text-[15px] font-medium">Included scans</p>
             <p className="mt-[6px] mb-0 text-[13px] leading-[1.55] text-lp-muted">
-              No keys needed. Optional, requires lifetime access. Credits never expire.
+              No keys needed, and no lifetime access needed. Credits never expire.
             </p>
             {packsOpen ? null : (
               <p role="note" className="mt-[10px] mb-0 text-[13px] leading-[1.55] text-lp-fg-2">

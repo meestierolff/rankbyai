@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { usd0, usdSmart, type ScenarioCosts } from "@/lib/cost/estimate";
 import { COMPETITORS, REFUND_DAYS, SCENARIO } from "@/lib/pricing-constants";
 import { LiveLadderLine } from "./live-ladder-line";
+import { HeroCheck } from "./hero-check";
 import { CreamLink } from "./lp";
 import { useReducedMotion } from "./lp-motion";
 import { BUY_HREF, CtaLabel, useOffer } from "./offer-context";
@@ -77,7 +78,7 @@ const STRUCK = "font-mono text-[clamp(30px,3.6vw,42px)] leading-none font-semibo
  * links to #compare, where the competitor prices carry their source and date and the AI row is shown.
  * (The AI row and the source line under the card were removed on the owner's request, 20 Nov 2026.)
  */
-export function Hero({ costs }: { costs: ScenarioCosts }) {
+export function Hero({ costs, check }: { costs: ScenarioCosts; check?: { turnstileSiteKey: string; open: boolean; packsOpen: boolean } }) {
   const { offer } = useOffer();
   const priced = offer?.open ? offer : null;
   const once = priced ? priced.currentPriceUsd : 0;
@@ -89,18 +90,21 @@ export function Hero({ costs }: { costs: ScenarioCosts }) {
       <LiveLadderLine />
 
 
-      <h1 className="font-display m-0 mt-[22px] max-w-[1040px] text-center text-[clamp(36px,5.4vw,74px)] leading-[0.98] font-extrabold tracking-[-0.025em] text-balance">
-        AI visibility you pay for once.
+      <h1 className="font-display m-0 mt-[22px] max-w-[1000px] text-center text-[clamp(32px,4.6vw,62px)] leading-[1.02] font-extrabold tracking-[-0.025em] text-balance">
+        Show any prospect who ChatGPT recommends instead of them.
       </h1>
 
-      <p className="m-0 mt-5 max-w-[660px] text-center text-[clamp(16px,1.6vw,18px)] leading-[1.55] text-pretty text-[#cfc8bf]">
-        See where ChatGPT, Perplexity and Gemini recommend your clients, point by point on a map, next to their Google Maps rank.{" "}
+      <p className="m-0 mt-5 max-w-[700px] text-center text-[clamp(16px,1.6vw,18px)] leading-[1.55] text-pretty text-[#cfc8bf]">
+        Where ChatGPT, Perplexity and Gemini name a local business, who they name instead, and its Google Maps rank.{" "}
         <span className="text-lp-fg">Pay once.</span>
       </p>
 
+      {/* The free check is the hero: business, city, one button, and the result on this page. */}
+      {check ? <HeroCheck turnstileSiteKey={check.turnstileSiteKey} open={check.open} packsOpen={check.packsOpen} /> : null}
+
       <a
         href="#compare"
-        className="mt-[30px] block w-full max-w-[880px] rounded-[20px] border border-[rgba(255,255,255,0.12)] bg-[rgba(10,8,7,0.82)] px-[clamp(16px,3vw,32px)] pt-[20px] pb-[14px] text-lp-fg no-underline shadow-[0_24px_70px_rgba(0,0,0,0.45)] backdrop-blur-[16px] transition-colors hover:border-[rgba(255,255,255,0.24)]"
+        className="mt-[40px] block w-full max-w-[880px] rounded-[20px] border border-[rgba(255,255,255,0.12)] bg-[rgba(10,8,7,0.82)] px-[clamp(16px,3vw,32px)] pt-[20px] pb-[14px] text-lp-fg no-underline shadow-[0_24px_70px_rgba(0,0,0,0.45)] backdrop-blur-[16px] transition-colors hover:border-[rgba(255,255,255,0.24)]"
       >
         <div className="text-center text-[clamp(13px,1.4vw,15px)] leading-normal text-[#a3a3a3]">{SCENARIO.headline}</div>
         <div className="mt-[18px] grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] items-end gap-[18px]">
@@ -132,7 +136,6 @@ export function Hero({ costs }: { costs: ScenarioCosts }) {
       </div>
       <div className="mt-[18px] flex flex-wrap justify-center gap-x-[26px] gap-y-2">
         <Link href="#tour" className="text-[15.5px] font-medium text-[#cfc8bf] no-underline transition-colors hover:text-lp-fg">See how it works ↓</Link>
-        <Link href="#free-check" className="text-[15.5px] font-medium text-[#a39b92] no-underline transition-colors hover:text-lp-fg">Or run a free check ↓</Link>
       </div>
     </section>
   );

@@ -136,10 +136,14 @@ export const costEnv = group(
   "cost-guard",
   {
     COST_MAX_PER_CREDIT_USD: num(0.3),
-    COST_DAILY_HOUSE_CAP_USD: num(15),
-    COST_DAILY_FREE_CAP_USD: num(3),
+    /** House spend on included scans per UTC day, all workspaces together. */
+    COST_DAILY_HOUSE_CAP_USD: num(40),
+    /** House spend on included scans per UTC day for one workspace, so one buyer cannot use up the day for everyone. */
+    COST_DAILY_WORKSPACE_CAP_USD: num(8),
+    /** About 62 free checks a day at the measured $0.16 each (AI 3×3 + Maps rank at the same 9 points). */
+    COST_DAILY_FREE_CAP_USD: num(10),
     /** Hard monthly ceiling for all free checks together (UTC calendar month). */
-    COST_MONTHLY_FREE_CAP_USD: num(30),
+    COST_MONTHLY_FREE_CAP_USD: num(150),
     FREE_CHECKS_PER_EMAIL: num(1),
     FREE_CHECKS_PER_IP_PER_DAY: num(3),
     /** Completed or running public checks per browser (cookie) and per device fingerprint in 30 days. */
@@ -148,6 +152,7 @@ export const costEnv = group(
   () => ({
     COST_MAX_PER_CREDIT_USD: process.env.COST_MAX_PER_CREDIT_USD,
     COST_DAILY_HOUSE_CAP_USD: process.env.COST_DAILY_HOUSE_CAP_USD,
+    COST_DAILY_WORKSPACE_CAP_USD: process.env.COST_DAILY_WORKSPACE_CAP_USD,
     COST_DAILY_FREE_CAP_USD: process.env.COST_DAILY_FREE_CAP_USD,
     COST_MONTHLY_FREE_CAP_USD: process.env.COST_MONTHLY_FREE_CAP_USD,
     FREE_CHECKS_PER_EMAIL: process.env.FREE_CHECKS_PER_EMAIL,

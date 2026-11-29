@@ -56,39 +56,52 @@ export function topRival(view: ReportView) {
   return rival && rival.points > (you?.points ?? 0) ? rival : null;
 }
 
+/** The business named at the most grid points other than the one this report is about. */
+export function mostNamedOther(view: ReportView) {
+  return view.ai?.recommended.find((r) => !r.you && r.points > 0) ?? null;
+}
+
 /**
  * One or two plain sentences that state the finding. A prospect report's stored opener (the sentence
  * the outreach email quotes) wins when there is one, so the email and the page say the same thing.
+ *
+ * The gap comes first: where the business is not named and who is named instead, then where it is
+ * outside the Maps top 3. What goes well follows. A report that leads with "named at 3 of 9 points"
+ * reads as good news to a busy owner even when 6 of 9 points named a competitor.
  */
 export function verdict(view: ReportView): string {
   if (view.opener) return view.opener;
   const name = view.business.name;
-  const parts: string[] = [];
+  const gaps: string[] = [];
+  const good: string[] = [];
   const ai = view.ai;
   if (ai && ai.n === 1 && ai.single) {
     const answered = ai.single.filter((s) => s.available);
-    if (answered.length) parts.push(`Asked for ${ai.service ? `${aService(ai.service)} recommendation` : "a recommendation"} at ${atPlace(ai.centredOnBusiness)}, ${answered.filter((s) => s.mentioned).length} of ${answered.length} AI assistants named ${name}.`);
+    if (answered.length) gaps.push(`Asked for ${ai.service ? `${aService(ai.service)} recommendation` : "a recommendation"} at ${atPlace(ai.centredOnBusiness)}, ${answered.filter((s) => s.mentioned).length} of ${answered.length} AI assistants named ${name}.`);
   } else if (ai && ai.pointsChecked > 0) {
     const k = ai.pointsChecked;
-    parts.push(
-      ai.pointsMentioned === k
-        ? `AI assistants named ${name} at all ${k} points checked ${around(view)}.`
-        : ai.pointsMentioned === 0
-          ? `AI assistants did not name ${name} at any of the ${k} points checked ${around(view)}.`
-          : `AI assistants named ${name} at ${ai.pointsMentioned} of ${k} points ${around(view)}.`,
-    );
-    const rival = topRival(view);
-    if (rival) parts.push(`${rival.name} was named at ${rival.points}.`);
+    const missed = k - ai.pointsMentioned;
+    if (missed === 0) good.push(`AI assistants named ${name} at all ${k} points checked ${around(view)}.`);
+    else {
+      gaps.push(missed === k ? `AI assistants did not name ${name} at any of the ${k} points checked ${around(view)}.` : `At ${missed} of ${k} points ${around(view)}, AI assistants did not name ${name}.`);
+      const other = mostNamedOther(view);
+      if (other) gaps.push(`They named ${other.name} at ${other.points} of ${k}.`);
+      if (ai.pointsMentioned > 0) good.push(`${name} was named at ${ai.pointsMentioned} of ${k}.`);
+    }
   }
   const maps = view.maps;
   if (maps?.single) {
     const r = maps.single.rank;
-    parts.push(r != null && r <= 20 ? `On Google Maps it ranks #${r} for ${quoteMark(maps.keyword)} at ${atPlace(maps.centredOnBusiness)}.` : `On Google Maps it is not in the top 20 for ${quoteMark(maps.keyword)} at ${atPlace(maps.centredOnBusiness)}.`);
+    const line = r != null && r <= 20 ? `On Google Maps it ranks #${r} for ${quoteMark(maps.keyword)} at ${atPlace(maps.centredOnBusiness)}.` : `On Google Maps it is not in the top 20 for ${quoteMark(maps.keyword)} at ${atPlace(maps.centredOnBusiness)}.`;
+    (r != null && r <= 3 ? good : gaps).push(line);
   } else if (maps && maps.pointsDone > 0) {
-    const lead = parts.length ? "On Google Maps it is" : `${name} is`;
-    parts.push(`${lead} in the top 3 for ${quoteMark(maps.keyword)} at ${maps.top3Points} of ${maps.pointsDone} points${parts.length ? "" : ` ${around(view)}`}.`);
+    const out = maps.pointsDone - maps.top3Points;
+    const lead = gaps.length || good.length ? "On Google Maps it is" : `${name} is`;
+    const where = gaps.length || good.length ? "" : ` ${around(view)}`;
+    if (out > 0) gaps.push(`${lead} outside the top 3 for ${quoteMark(maps.keyword)} at ${out} of ${maps.pointsDone} points${where}.`);
+    if (maps.top3Points > 0) good.push(out > 0 ? `It is in the Maps top 3 at ${maps.top3Points} of ${maps.pointsDone}.` : `${lead} in the top 3 for ${quoteMark(maps.keyword)} at all ${maps.pointsDone} points${where}.`);
   }
-  return parts.join(" ") || `This report has no completed checks for ${name} yet.`;
+  return [...gaps, ...good].join(" ") || `This report has no completed checks for ${name} yet.`;
 }
 
 const cutAtWord = (s: string, max: number) => (s.length <= max ? s : `${s.slice(0, max - 1).replace(/\s+\S*$/, "")}…`);

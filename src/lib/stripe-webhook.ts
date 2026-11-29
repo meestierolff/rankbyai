@@ -10,7 +10,7 @@ import { PACKS, type PackKey } from "@/lib/pricing-constants";
  */
 export interface WebhookDeps {
   admin: Db;
-  onPurchase?: (p: { workspaceId: string; email: string | null; productKey: string; amountCents: number; seat: number | null }) => Promise<void> | void;
+  onPurchase?: (p: { orderId: string; workspaceId: string; email: string | null; productKey: string; amountCents: number; seat: number | null }) => Promise<void> | void;
   onRefund?: (p: { workspaceId: string; productKey: string; amountCents: number }) => Promise<void> | void;
 }
 
@@ -51,7 +51,7 @@ async function fulfil(session: Stripe.Checkout.Session, deps: WebhookDeps): Prom
     const { data, error } = await deps.admin.rpc("assign_ladder_seat", { ...common, p_hold_id: md.hold_id ?? null });
     if (error) throw new Error(`assign_ladder_seat failed: ${error.message}`);
     const res = data as { order_id: string; seat: number; replayed: boolean };
-    if (!res.replayed) await deps.onPurchase?.({ workspaceId, email, productKey, amountCents: amount, seat: res.seat });
+    if (!res.replayed) await deps.onPurchase?.({ orderId: res.order_id, workspaceId, email, productKey, amountCents: amount, seat: res.seat });
     return { handled: true, note: res.replayed ? "replay: order already exists" : `lifetime seat ${res.seat}`, ladderChanged: !res.replayed };
   }
 
@@ -64,7 +64,7 @@ async function fulfil(session: Stripe.Checkout.Session, deps: WebhookDeps): Prom
     });
     if (error) throw new Error(`fulfill_pack_order failed: ${error.message}`);
     const res = data as { order_id: string; replayed: boolean };
-    if (!res.replayed) await deps.onPurchase?.({ workspaceId, email, productKey, amountCents: amount, seat: null });
+    if (!res.replayed) await deps.onPurchase?.({ orderId: res.order_id, workspaceId, email, productKey, amountCents: amount, seat: null });
     return { handled: true, note: res.replayed ? "replay: order already exists" : `${pack.credits} credits granted` };
   }
   return { handled: false, note: `unknown product_key ${productKey}` };

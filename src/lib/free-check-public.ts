@@ -6,8 +6,9 @@ import { hashIdentifier, randomToken } from "@/lib/crypto";
 import { dbAdmin } from "@/lib/db/clients";
 import { sendEmail } from "@/lib/email";
 import { costEnv, legalEnv, publicEnv } from "@/lib/env";
-import { executeCheck, isDisposableEmail, saveCheckReport } from "@/lib/free-check";
-import { inputKeySource, networkKeys, normalizeField } from "@/lib/free-check-input";
+import { executeCheck, FREE_CHECK_RESERVE_USD, isDisposableEmail, saveCheckReport } from "@/lib/free-check";
+import { FREE_CHECK_SYSTEM_WORKSPACE, freeCheckRadius, inputKeySource, networkKeys, normalizeField } from "@/lib/free-check-input";
+import { attributionFromHeaders, recordEvent } from "@/lib/events";
 import { getFreeCheckReportView } from "@/lib/reports";
 
 /**
@@ -30,12 +31,12 @@ import { getFreeCheckReportView } from "@/lib/reports";
  * link) in the system workspace and shown only to the holder of the check's secret cookie.
  */
 
-export const FREE_CHECK_SYSTEM_WORKSPACE = "00000000-0000-4000-8000-00000000fc02";
+export { FREE_CHECK_SYSTEM_WORKSPACE };
 export const CHECK_COOKIE = "rb_fc";
 export const VISITOR_COOKIE = "rb_fv";
 
-/** Upper bound of one check's house cost: $0.10 AI cap per free scan (houseCapUsd) + two Maps lookups. */
-export const RESERVE_USD = 0.11;
+/** Upper bound of one check's house cost (see FREE_CHECK_RESERVE_USD in lib/free-check). */
+export const RESERVE_USD = FREE_CHECK_RESERVE_USD;
 export const MAX_ATTEMPTS = 2;
 const FINGERPRINT_DAYS = 30;
 const DAY_MS = 86_400_000;
@@ -71,6 +72,12 @@ const cookieLine = (name: string, value: string, days: number, secure: boolean) 
 export const checkCookieLine = (id: string, secret: string, secure: boolean) => cookieLine(CHECK_COOKIE, `${id}.${secret}`, CHECK_COOKIE_DAYS, secure);
 export const visitorCookieLine = (visitorId: string, secure: boolean) => cookieLine(VISITOR_COOKIE, visitorId, VISITOR_COOKIE_DAYS, secure);
 export const validVisitorId = (v: string | null | undefined): v is string => !!v && SECRET.test(v);
+/**
+ * A marker the browser can read (not httpOnly, no secret): "this browser has a free check", so the
+ * homepage asks for the result only then. The check itself is still authorised by the httpOnly cookie.
+ */
+export const CHECK_MARKER_COOKIE = "rb_fcm";
+export const checkMarkerLine = (secure: boolean) => `${CHECK_MARKER_COOKIE}=1; Path=/; Max-Age=${CHECK_COOKIE_DAYS * 86_400}; SameSite=Lax${secure ? "; Secure" : ""}`;
 
 const sha256 = (v: string) => createHash("sha256").update(v).digest("hex");
 function secretMatches(secret: string, storedHash: string | null): boolean {
@@ -139,7 +146,7 @@ const DEVICE_USED = "This device or network has already had a free check. Lifeti
  * the input and verified Turnstile. Returns the check's secret once (it goes into the cookie only).
  */
 export async function startPublicCheck(input: {
-  ip: string; headers: Headers; visitorId: string | null; checkCookie: string | null; businessName: string; city: string; country: string;
+  ip: string; headers: Headers; visitorId: string | null; checkCookie: string | null; businessName: string; city: string; country: string; radiusMiles?: number | null;
 }): Promise<StartResult> {
   const admin = dbAdmin();
   const env = costEnv.get();
@@ -187,7 +194,7 @@ export async function startPublicCheck(input: {
   const secret = randomToken(24);
   const { data, error } = await admin.from("free_checks").insert({
     email_hash: null, ip_hash: ipHash, visitor_hash: visitorHash, fingerprint_hash: fingerprintHash, access_hash: sha256(secret),
-    business_name: businessName, city, country: input.country, input_key: inputKey, status: "pending",
+    business_name: businessName, city, country: input.country, input_key: inputKey, status: "pending", radius_miles: freeCheckRadius(input.radiusMiles),
   }).select("id").single();
   if (error || !data) return { ok: false, status: 500, error: "server_error", message: "We could not start your free check. Try again." };
   return { ok: true, id: data.id, secret, visitorId };
@@ -212,12 +219,12 @@ async function loadOwned(cookie: string | null) {
   if (!fc || !fc.visitor_hash || !secretMatches(c.secret, fc.access_hash)) return null;
   return fc as {
     id: string; status: string; report_id: string | null; business_name: string; city: string; country: string | null; error: string | null;
-    attempts: number; completed_reported_at: string | null;
+    attempts: number; completed_reported_at: string | null; radius_miles: number | string | null;
   };
 }
 
-/** Runs the cookie holder's check (idempotent: a finished check just answers ok). */
-export async function runPublicCheck(cookie: string | null): Promise<RunResult> {
+/** Runs the cookie holder's check (idempotent: a finished check just answers ok). `headers`: the visitor's request, for the funnel event. */
+export async function runPublicCheck(cookie: string | null, headers?: Headers | null): Promise<RunResult> {
   const fc = await loadOwned(cookie);
   if (!fc) return { ok: false, status: 404, error: "not_found", message: "Start a free check from the form first." };
   if (fc.status === "done" && fc.report_id) return { ok: true };
@@ -248,11 +255,14 @@ export async function runPublicCheck(cookie: string | null): Promise<RunResult> 
     return { ok: false, status: final ? 409 : 502, error: final ? "failed" : "retry", message: FAILED_MESSAGE[code] ?? FAILED_MESSAGE.error };
   };
   try {
-    const done = await executeCheck({ workspaceId: FREE_CHECK_SYSTEM_WORKSPACE, businessName: fc.business_name, city: fc.city, country: fc.country ?? "US" });
+    const done = await executeCheck({
+      workspaceId: FREE_CHECK_SYSTEM_WORKSPACE, businessName: fc.business_name, city: fc.city, country: fc.country ?? "US", radiusMiles: fc.radius_miles == null ? null : Number(fc.radius_miles), ref: `free_check:${fc.id}`,
+    });
     if (!done.ok) return fail(done.code);
     const report = await saveCheckReport({ workspaceId: FREE_CHECK_SYSTEM_WORKSPACE, check: done, unlisted: true });
     if (!report) return fail("save_failed");
     await admin.from("free_checks").update({ status: "done", report_id: report.id, finished_at: new Date().toISOString(), error: null }).eq("id", fc.id);
+    await recordEvent("free_check_completed", { key: fc.id, attribution: attributionFromHeaders(headers), headers, props: { radius_miles: done.radiusMiles } });
     return { ok: true };
   } catch {
     return fail("error");
@@ -289,26 +299,15 @@ export async function loadPublicCheck(cookie: string | null): Promise<PublicChec
 }
 
 /**
- * The result was shown: true exactly once per check (one conditional UPDATE), so free_check_completed
- * is reported once however often the page is reloaded. Never true for a check without a result.
+ * The result was shown: true exactly once per check (one conditional UPDATE), so the ad conversion
+ * for a shown result is sent once however often the page is reloaded. Never true for a check without
+ * a result. The funnel event free_check_completed is recorded by the server when the check finishes.
  */
-export async function markCompletedShown(cookie: string | null): Promise<{ first: boolean; mentionedBy: number; engines: number; mapsRank: number | null } | null> {
+export async function markCompletedShown(cookie: string | null): Promise<{ first: boolean } | null> {
   const fc = await loadOwned(cookie);
   if (!fc || fc.status !== "done" || !fc.report_id) return null;
   const { data } = await dbAdmin().from("free_checks").update({ completed_reported_at: new Date().toISOString() }).eq("id", fc.id).is("completed_reported_at", null).select("id").maybeSingle();
-  const { data: report } = await dbAdmin().from("reports").select("data, scan_ids").eq("id", fc.report_id).maybeSingle();
-  const scanId = (report?.scan_ids ?? [])[0];
-  let mentionedBy = 0;
-  let engines = 0;
-  if (scanId) {
-    const { data: samples } = await dbAdmin().from("ai_samples").select("engine, status, mentioned").eq("scan_id", scanId);
-    for (const s of (samples ?? []) as { status: string; mentioned: boolean | null }[]) {
-      if (s.status !== "done") continue;
-      engines++;
-      if (s.mentioned) mentionedBy++;
-    }
-  }
-  return { first: !!data, mentionedBy, engines, mapsRank: (report?.data?.maps?.rank as number | null) ?? null };
+  return { first: !!data };
 }
 
 // ───────────────────────── optional email after the result ─────────────────────────
@@ -408,4 +407,44 @@ export async function withdrawEmail(token: string): Promise<boolean> {
   if (!SECRET.test(token)) return false;
   const { data } = await dbAdmin().from("free_check_emails").delete().eq("withdraw_token_hash", sha256(token)).select("id");
   return (data ?? []).length > 0;
+}
+
+// ───────────────────────── from a free check to a purchase ─────────────────────────
+
+/**
+ * The business of the cookie holder's finished check, copied into the buyer's own workspace (or the
+ * copy made earlier), so "Full grid for this business" runs on exactly the listing the visitor saw.
+ * The check's own rows stay in the system workspace and are deleted on its retention schedule.
+ */
+export async function claimCheckBusiness(cookie: string | null, workspaceId: string): Promise<{ businessId: string; radiusMiles: number } | null> {
+  const fc = await loadOwned(cookie);
+  if (!fc || fc.status !== "done" || !fc.report_id) return null;
+  const admin = dbAdmin();
+  const { data: report } = await admin.from("reports").select("business_id").eq("id", fc.report_id).eq("workspace_id", FREE_CHECK_SYSTEM_WORKSPACE).maybeSingle();
+  if (!report?.business_id) return null;
+  const { data: b } = await admin.from("businesses")
+    .select("name, cid, place_id, address, city, region, country, lat, lng, website, phone, primary_category, rating, reviews_count")
+    .eq("id", report.business_id).eq("workspace_id", FREE_CHECK_SYSTEM_WORKSPACE).maybeSingle();
+  if (!b) return null;
+  const radiusMiles = freeCheckRadius(fc.radius_miles == null ? null : Number(fc.radius_miles));
+  if (b.cid) {
+    const { data: dup } = await admin.from("businesses").select("id").eq("workspace_id", workspaceId).eq("cid", b.cid).maybeSingle();
+    if (dup) return { businessId: dup.id, radiusMiles };
+  }
+  const { data: copy, error } = await admin.from("businesses").insert({ ...b, workspace_id: workspaceId, source: "search" }).select("id").single();
+  return error || !copy ? null : { businessId: copy.id, radiusMiles };
+}
+
+/** Marks the scans of a buyer's first grid, so a reload or a second tab never runs it twice. */
+export const FIRST_GRID_LABEL = "first_grid";
+
+/** Remembers which business the buyer's first grid is for, across the Stripe checkout (httpOnly, one day). */
+export const FIRST_GRID_COOKIE = "rb_fg";
+export const firstGridCookieLine = (businessId: string, radiusMiles: number, secure: boolean) =>
+  `${FIRST_GRID_COOKIE}=${businessId}.${radiusMiles}; Path=/; Max-Age=86400; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`;
+export function parseFirstGridCookie(value: string | null | undefined): { businessId: string; radiusMiles: number } | null {
+  if (!value) return null;
+  const dot = value.lastIndexOf(".");
+  const businessId = value.slice(0, dot);
+  return dot > 0 && UUID.test(businessId) ? { businessId, radiusMiles: freeCheckRadius(value.slice(dot + 1)) } : null;
 }

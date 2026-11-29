@@ -188,8 +188,8 @@ describe("checkout race (acceptance c)", () => {
     expect(minutes).toBeGreaterThanOrEqual(30);
   });
 
-  it("packs require lifetime access", async () => {
+  it("packs sell without lifetime access: they run on our keys, so a buyer never needs an API key", async () => {
     const r = await startCheckout({ ...input(buyers[0], 0), productKey: "pack_25", expectedPriceCents: undefined }, deps(fakeStripe().client));
-    expect(r.status).toBe(403);
+    expect(r.status).toBe(200);
   });
 });

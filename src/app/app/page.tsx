@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { appAccess } from "@/lib/plan-access";
 import Link from "next/link";
 import { firstRunSteps, keysHint, plural, seatText, type FirstRunStep } from "@/components/app/first-run";
 import { includedScans } from "@/components/app/included";
@@ -49,14 +50,18 @@ export default async function DashboardPage() {
       : null;
   const newest = scans[0];
   const active = scans.find((s) => s.status === "queued" || s.status === "running");
-  const steps = lifetime
+  // A scan pack without lifetime gets the same checklist: its credits pay for the search and the scans.
+  const access = appAccess(ws.plan, credits);
+  const ownSearch = lifetime && validKey("dataforseo");
+  const steps = !access.locked
     ? firstRunSteps({
-        locked: !lifetime,
+        locked: false,
         businesses,
         finishedScans: finished ?? 0,
         activeScan: active ? { id: active.id, kind: active.kind } : null,
         lastScanFailed: !active && newest?.status === "failed",
-        hasSearchKey: validKey("dataforseo"),
+        hasSearchKey: ownSearch || credits > 0,
+        searchOnUs: !ownSearch && credits > 0,
         checkCost,
       })
     : null;
@@ -66,7 +71,7 @@ export default async function DashboardPage() {
     <>
       <PageHeader
         title="Dashboard"
-        description={lifetime ? "Keys, credits, recent scans and what you spent on your own keys this month." : "Have a look around. Buy lifetime access when you are ready to run real scans."}
+        description={lifetime ? "Keys, credits, recent scans and what you spent on your own keys this month." : credits > 0 ? "Your included scan credits, recent scans and reports. No API keys needed." : "Have a look around. A scan pack runs real scans without API keys; lifetime access adds your own keys."}
         actions={<><SecondaryLink href="/app/businesses">Add a business</SecondaryLink><PrimaryLink href="/app/ai-visibility">Run an AI check</PrimaryLink></>}
       />
 
@@ -75,13 +80,14 @@ export default async function DashboardPage() {
       <div className={cn("grid grid-cols-[repeat(auto-fit,minmax(210px,1fr))] gap-4", steps && "mt-6")}>
         <StatTile
           label="Plan"
-          value={lifetime ? "Lifetime" : "Not purchased"}
-          hint={lifetime ? (seat ? `${seat} · paid once, no renewal` : "Paid once. No renewal.") : <Link href="/app/billing" className="text-fg underline underline-offset-2">Get lifetime access</Link>}
+          value={lifetime ? "Lifetime" : credits > 0 ? "Scan credits" : "Not purchased"}
+          hint={lifetime ? (seat ? `${seat} · paid once, no renewal` : "Paid once. No renewal.") : <Link href="/app/billing" className="text-fg underline underline-offset-2">{credits > 0 ? "Add lifetime access" : "See options"}</Link>}
           tone={lifetime ? "good" : undefined}
         />
-        <StatTile label="API keys connected" value={`${valid}/4`} hint={keysHint(valid, credits, includedOpen)} />
+        {/* Own keys come with lifetime access; a pack-only workspace never sees a key prompt. */}
+        {lifetime ? <StatTile label="API keys connected" value={`${valid}/4`} hint={keysHint(valid, credits, includedOpen)} /> : null}
         <StatTile label="Included scan credits" value={credits} hint="Never expire" />
-        <StatTile label="Spent on your keys this month" value={fmtUsd(spend)} hint="From scan actuals. Billed by your vendors, not by us." />
+        {lifetime ? <StatTile label="Spent on your keys this month" value={fmtUsd(spend)} hint="From scan actuals. Billed by your vendors, not by us." /> : null}
       </div>
 
       <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[1.4fr_1fr]">
@@ -112,24 +118,26 @@ export default async function DashboardPage() {
           )}
         </Panel>
 
-        <Panel title="API keys" action={<Link href="/app/settings/keys" className="text-[13px] text-muted-foreground no-underline hover:text-fg">Manage →</Link>}>
-          <ul className="m-0 flex list-none flex-col gap-3 p-0">
-            {PROVIDERS.map((p) => {
-              const k = keys.find((x) => x.provider === p.key);
-              return (
-                <li key={p.key} className="flex items-center justify-between gap-3">
-                  <span className="flex min-w-0 flex-col">
-                    <span className="text-[15px] font-medium">{p.label}</span>
-                    <span className="truncate text-[13px] text-dim">
-                      {k ? `${k.hint ?? "saved"}${k.last_balance_usd != null ? ` · balance ${fmtUsd(k.last_balance_usd)}` : ""}` : p.use}
+        {lifetime ? (
+          <Panel title="API keys" action={<Link href="/app/settings/keys" className="text-[13px] text-muted-foreground no-underline hover:text-fg">Manage →</Link>}>
+            <ul className="m-0 flex list-none flex-col gap-3 p-0">
+              {PROVIDERS.map((p) => {
+                const k = keys.find((x) => x.provider === p.key);
+                return (
+                  <li key={p.key} className="flex items-center justify-between gap-3">
+                    <span className="flex min-w-0 flex-col">
+                      <span className="text-[15px] font-medium">{p.label}</span>
+                      <span className="truncate text-[13px] text-dim">
+                        {k ? `${k.hint ?? "saved"}${k.last_balance_usd != null ? ` · balance ${fmtUsd(k.last_balance_usd)}` : ""}` : p.use}
+                      </span>
                     </span>
-                  </span>
-                  <StatusChip tone={!k ? "idle" : k.status === "valid" ? "good" : k.status === "invalid" ? "bad" : "warn"}>{k ? k.status : "not set"}</StatusChip>
-                </li>
-              );
-            })}
-          </ul>
-        </Panel>
+                    <StatusChip tone={!k ? "idle" : k.status === "valid" ? "good" : k.status === "invalid" ? "bad" : "warn"}>{k ? k.status : "not set"}</StatusChip>
+                  </li>
+                );
+              })}
+            </ul>
+          </Panel>
+        ) : null}
       </div>
     </>
   );

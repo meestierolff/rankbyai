@@ -21,12 +21,13 @@ import { CheckShown } from "./shown";
  * The public free check (no account). One address, five states, all decided on the server from the
  * check cookie: no check yet (the form), running, waiting for the budget, failed (the form again,
  * with the reason), and the result. A result is private to the browser that ran it, so this page is
- * never indexed and never cached; the homepage section stays the public entry.
+ * never cached.
  */
 export const metadata: Metadata = {
   title: "Free AI visibility check",
-  description: "Check one point free: whether ChatGPT, Perplexity and Gemini name a business at its own location, next to its Google Maps rank there.",
-  robots: { index: false, follow: true, nocache: true },
+  description: "Free check of a business's service area: where ChatGPT, Perplexity and Gemini name it on a grid of points up to 10 miles out, who they name instead, and its Google Maps rank at the same points.",
+  robots: { index: true, follow: true, nocache: true },
+  alternates: { canonical: "https://rankbyai.live/free-check" },
   referrer: "same-origin",
 };
 

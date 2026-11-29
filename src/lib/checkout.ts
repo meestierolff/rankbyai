@@ -160,10 +160,11 @@ async function startLifetime(input: CheckoutInput, deps: CheckoutDeps): Promise<
   return { status: 503, body: { error: "ladder_unavailable", message: "Could not reserve a seat. Try again." } };
 }
 
+/**
+ * A scan pack: included scans on our keys. Sold with or without lifetime access (conversion pass,
+ * 28 Nov 2026): a pack is how a visitor gets a full grid without ever connecting an API key.
+ */
 async function startPack(input: CheckoutInput, deps: CheckoutDeps, key: PackKey): Promise<CheckoutResult> {
-  if (input.workspacePlan !== "lifetime") {
-    return { status: 403, body: { error: "lifetime_required", message: "Scan packs require lifetime access." } };
-  }
   const priceId = key === "pack_25" ? deps.products.pack25PriceId : deps.products.pack100PriceId;
   if (!priceId) {
     return { status: 503, body: { error: "pack_not_configured", message: `Set ${key === "pack_25" ? "STRIPE_PRICE_PACK_25" : "STRIPE_PRICE_PACK_100"}.` } };

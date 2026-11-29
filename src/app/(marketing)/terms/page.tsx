@@ -23,7 +23,7 @@ export default function TermsPage() {
     <ProsePage
       eyebrow="Legal"
       title="Terms of Service"
-      updated="20 November 2026"
+      updated="29 November 2026"
       intro="These terms are the agreement between you and the operator of RankbyAI. They are written in plain English. By creating an account or buying, you agree to them."
     >
       <h2>1. Who we are</h2>
@@ -104,7 +104,7 @@ export default function TermsPage() {
         <li>
           Packs: {PACKS.pack_25.credits} credits for {usd(PACKS.pack_25.priceCents)}, or {PACKS.pack_100.credits} credits for {usd(PACKS.pack_100.priceCents)}. Each is a one-time payment.
         </li>
-        <li>Packs need a workspace on the lifetime plan.</li>
+        <li>Packs can be bought with or without lifetime access. Without lifetime access, credits run on our API keys only; running on your own keys, white-label reports, schedules and the API come with lifetime access.</li>
         <li>
           What a credit buys: a 3×3 AI grid on three engines, a Maps grid up to {largestOneCreditMapsGrid()}, or an audit costs {CREDIT_COST.ai_grid_3} credit. A 5×5 AI grid costs {CREDIT_COST.ai_grid_5} credits.
           {largerMapsGridsText() ? ` ${largerMapsGridsText().replace(/^./, (c) => c.toUpperCase())}.` : ""} A prospect report costs {CREDIT_COST.prospect_report} credits. Credits for a grid are

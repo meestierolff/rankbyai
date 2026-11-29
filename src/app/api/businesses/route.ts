@@ -2,6 +2,7 @@ import { z } from "zod";
 import { err, json, withSession } from "@/lib/api";
 import { FAIR_USE } from "@/lib/pricing-constants";
 import { dbAdmin } from "@/lib/db/clients";
+import { APP_NEEDS_CREDITS, canUseApp } from "@/lib/plan-access";
 
 const Body = z.object({
   name: z.string().trim().min(1).max(300),
@@ -24,10 +25,14 @@ const Body = z.object({
 /** Save a confirmed listing as a tracked business (server-validated). */
 export async function POST(request: Request) {
   return withSession(async (ctx) => {
-    if (ctx.workspace.plan !== "lifetime") return err(403, "lifetime_required", "Adding businesses needs lifetime access.");
+    const admin = dbAdmin();
+    if (ctx.workspace.plan !== "lifetime") {
+      // A scan pack without lifetime: businesses can be added while there are credits to scan them with.
+      const { data: balance } = await admin.rpc("credit_balance", { p_workspace_id: ctx.workspace.id });
+      if (!canUseApp(ctx.workspace.plan, Number(balance ?? 0))) return err(403, "lifetime_required", APP_NEEDS_CREDITS);
+    }
     const parsed = Body.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return err(400, "invalid_body", "The listing is missing a name or a map location.");
-    const admin = dbAdmin();
     const { count } = await admin.from("businesses").select("id", { count: "exact", head: true }).eq("workspace_id", ctx.workspace.id);
     if ((count ?? 0) >= FAIR_USE.businesses) return err(409, "limit_reached", `The fair-use limit is ${FAIR_USE.businesses.toLocaleString("en-US")} businesses per workspace.`);
     const b = parsed.data;

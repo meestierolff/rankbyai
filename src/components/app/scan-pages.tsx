@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { appAccess } from "@/lib/plan-access";
 import { notFound } from "next/navigation";
 import { AiGridMock, MapsGridMock } from "@/components/marketing/feature-mocks";
 import { SampleTag } from "@/components/brand/primitives";
@@ -82,7 +83,7 @@ export async function ScanIndexPage({ ctx, kind, businessId }: { ctx: SessionCon
   const mock = isMockMode();
   const has = (p: string) => mock || keyRows.some((k) => k.provider === p && k.status === "valid");
   const keys = { dataforseo: has("dataforseo"), openai: has("openai"), perplexity: has("perplexity"), gemini: has("gemini") };
-  const locked = ws.plan !== "lifetime";
+  const { locked, keysAllowed } = appAccess(ws.plan, credits);
 
   return (
     <>
@@ -90,7 +91,7 @@ export async function ScanIndexPage({ ctx, kind, businessId }: { ctx: SessionCon
 
       {locked ? (
         <div className="mb-6 flex flex-col gap-3">
-          <span className="flex flex-wrap items-center gap-2 text-[13px] text-dim"><SampleTag /> A preview of this screen with fictional data. Real scans need lifetime access.</span>
+          <span className="flex flex-wrap items-center gap-2 text-[13px] text-dim"><SampleTag /> A preview of this screen with fictional data. Real scans need a scan pack or lifetime access.</span>
           <div className="overflow-hidden rounded-[14px] border border-border bg-bg-alt p-[clamp(12px,2vw,24px)] pb-0">{kind === "ai" ? <AiGridMock /> : <MapsGridMock />}</div>
         </div>
       ) : null}
@@ -103,7 +104,7 @@ export async function ScanIndexPage({ ctx, kind, businessId }: { ctx: SessionCon
         />
       ) : (
         <Panel title={copy.run}>
-          <ScanForm kind={kind} businesses={businesses} keys={keys} credits={credits} included={included} locked={locked} defaultBusinessId={businessId} />
+          <ScanForm kind={kind} businesses={businesses} keys={keys} credits={credits} included={included} locked={locked} keysAllowed={keysAllowed} defaultBusinessId={businessId} />
         </Panel>
       )}
 

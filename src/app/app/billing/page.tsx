@@ -89,7 +89,7 @@ export default async function BillingPage() {
                 <span className="text-[15px] font-medium">{PACKS[key].label} · {PACKS[key].credits} credits</span>
                 <span className="text-[13px] text-dim">${PACKS[key].priceCents / 100} one-time, plus tax where it applies</span>
               </span>
-              <BuyPackButton productKey={key} label={packsAvailable ? `Buy for $${PACKS[key].priceCents / 100}` : "Not open yet"} disabled={!lifetime || !packsAvailable} />
+              <BuyPackButton productKey={key} label={packsAvailable ? `Buy for $${PACKS[key].priceCents / 100}` : "Not open yet"} disabled={!packsAvailable} />
             </div>
           ))}
           {!packsAvailable && checkoutAvailable ? (
@@ -99,7 +99,7 @@ export default async function BillingPage() {
           ) : null}
           <p className="m-0 text-[13px] leading-normal text-dim">
             1 credit = one 3×3 AI grid on 3 engines, one Maps grid up to {largestOneCreditMapsGrid()}, or one audit{largerMapsGridsText() ? `; ${largerMapsGridsText()}` : ""}. A prospect report uses {CREDIT_COST.prospect_report}; a 5×5 AI grid uses {CREDIT_COST.ai_grid_5}. Skipped grid points are not counted.
-            {lifetime ? "" : " Packs require lifetime access."}
+            {lifetime ? "" : " A pack works without lifetime access: the scans run on our keys, so you never need an API key."}
           </p>
         </div>
       </Panel>

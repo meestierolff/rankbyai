@@ -5,16 +5,16 @@ import { hashIdentifier, randomToken } from "@/lib/crypto";
 import { costEnv } from "@/lib/env";
 import { resolveCredentials } from "@/lib/keys";
 import { isMockMode } from "@/lib/mock";
+import { FREE_CHECK_GRID, freeCheckRadius } from "@/lib/free-check-input";
 import { ENGINES } from "@/lib/pricing-constants";
 import { mapsLive, type MapsItem } from "@/lib/providers/dataforseo";
-import { mockBusinessSearch, mockMapsItems } from "@/lib/providers/mock-data";
+import { mockBusinessSearch } from "@/lib/providers/mock-data";
 import { createScan, processScan } from "@/lib/scans/engine";
-import { findInMaps } from "@/lib/scans/match";
 import { dbAdmin } from "@/lib/db/clients";
 
 /**
- * Free check (brief 10.4): one 1×1 AI check on 3 engines at the business location plus the Maps rank
- * at that point, on house keys.
+ * Free check (brief 10.4; widened 28 Nov 2026): a 3×3 grid out to a service-area radius, on 3 AI engines
+ * and Google Maps at the same 9 points, on house keys.
  *
  * Two ways in, one execution (executeCheck):
  *  - Public, without an account (lib/free-check-public.ts, the homepage form and /free-check): limits
@@ -119,7 +119,7 @@ export async function runFreeCheck(input: { freeCheckId: string; userEmail: stri
   }
   if (fc.status === "running") return { ok: false, status: 409, error: "running", message: "Your free check is already running. Give it a minute." };
 
-  const budget = await houseBudgetCheck("free", 0.05);
+  const budget = await houseBudgetCheck("free", FREE_CHECK_RESERVE_USD);
   if (!budget.ok) {
     await admin.from("free_checks").update({ status: "queued_tomorrow" }).eq("id", fc.id);
     return { ok: false, status: 429, error: "daily_cap", message: budget.message ?? "Today's free checks are used up. Come back tomorrow and open this link again.", queued: true };
@@ -147,18 +147,32 @@ export async function runFreeCheck(input: { freeCheckId: string; userEmail: stri
 }
 
 export type CheckExecution =
-  | { ok: true; businessId: string; scanId: string | null; service: string; maps: { keyword: string; rank: number | null; checked: boolean; top: { rank: number; name: string }[] } }
+  | { ok: true; businessId: string; scanIds: string[]; service: string; radiusMiles: number; maps: { keyword: string; rank: number | null; checked: boolean; top: { rank: number; name: string }[] } }
   | { ok: false; code: "unavailable" | "not_on_maps" | "save_failed"; message: string };
 
 /**
- * The check itself, shared by the signed-in and the public path: find the listing on Google Maps,
- * look up its Maps rank at its own location, and ask every engine with a house key once at that point.
- * Every paid Maps call is logged as house spend in `finally`, including calls made before a failure,
- * so a run of junk names still counts against the free-check budget. AI spend is logged by processScan.
+ * Upper bound of one check's house cost, reserved against the daily and monthly caps while it runs:
+ * the AI grid's cap (FREE_SCAN_CAP_USD, $0.33) + 9 live Maps points ($0.018) + the listing lookup.
+ * Measured: $0.16 a check while Gemini is inside its free grounding allowance, about $0.29 beyond it.
  */
-export async function executeCheck(input: { workspaceId: string; businessName: string; city: string; country: string }): Promise<CheckExecution> {
+export const FREE_CHECK_RESERVE_USD = 0.35;
+
+/** Time one check may spend waiting for answers (the execute route allows 300 s). */
+const CHECK_BUDGET_MS = 200_000;
+
+/**
+ * The check itself, shared by the signed-in and the public path: find the listing on Google Maps, then
+ * a 3×3 grid around it out to `radiusMiles` (default 10): every engine with a house key is asked once at
+ * each of the 9 points, and the Google Maps rank is looked up at the same 9 points (live queue).
+ * A check of the pin alone can say "named everywhere" while the business is missing a few miles out.
+ *
+ * Every paid lookup is logged as house spend in `finally`, including calls made before a failure, so
+ * a run of junk names still counts against the free-check budget. Scan spend is logged by processScan.
+ */
+export async function executeCheck(input: { workspaceId: string; businessName: string; city: string; country: string; radiusMiles?: number | null; ref?: string | null }): Promise<CheckExecution> {
   const admin = dbAdmin();
   const spend: Record<string, number> = {};
+  const radiusMiles = freeCheckRadius(input.radiusMiles);
   try {
     const creds = await resolveCredentials(null, "free");
     const mock = isMockMode();
@@ -184,40 +198,28 @@ export async function executeCheck(input: { workspaceId: string; businessName: s
     }).select("id").single();
     if (bErr || !business) return { ok: false, code: "save_failed", message: "We could not save the business. Try again." };
 
-    // 2. Maps rank at the business location for its category.
+    // 2. The same 9 points for the AI grid and the Maps grid (spend capped per scan by houseCapUsd).
     const service = (listing.category ?? "").toLowerCase() || input.businessName;
-    let mapsItems: MapsItem[] = [];
-    try {
-      if (mock) mapsItems = mockMapsItems(listing.lat!, listing.lng!, { businessName: listing.name, distance: 0 });
-      else {
-        const r = await mapsLive(creds.dataforseo!, { keyword: service, lat: listing.lat!, lng: listing.lng!, country: listing.country ?? input.country });
-        mapsItems = r.items;
-        spend.dataforseo = (spend.dataforseo ?? 0) + r.costUsd;
-      }
-    } catch {
-      // The AI part still has value on its own.
-    }
-    const hit = findInMaps(mapsItems, { name: listing.name, cid: listing.cid, placeId: listing.placeId, website: listing.url });
-
-    // 3. 1×1 AI check on every engine we have a house key for (spend capped per scan by houseCapUsd).
+    const common = { workspaceId: input.workspaceId, plan: "locked" as const, businessId: business.id, keyword: service, radiusMiles, funding: "free" as const, confirm: true };
     const engines = ENGINES.filter((e) => mock || !!creds[e]);
-    let scanId: string | null = null;
-    if (engines.length) {
-      const scan = await createScan({
-        workspaceId: input.workspaceId, plan: "locked", businessId: business.id, spec: { kind: "ai", grid: 1, engines: [...engines] },
-        keyword: service, radiusMiles: 1, funding: "free", confirm: true,
-      });
-      if (scan.ok) {
-        scanId = scan.scanId;
-        await processScan(scan.scanId, 100_000);
-      }
+    const [aiScan, mapsScan] = await Promise.all([
+      engines.length ? createScan({ ...common, spec: { kind: "ai", grid: FREE_CHECK_GRID, engines: [...engines] } }) : null,
+      createScan({ ...common, spec: { kind: "maps", grid: FREE_CHECK_GRID, mode: "live" } }),
+    ]);
+    const scanIds = [aiScan, mapsScan].flatMap((r) => (r && r.ok ? [r.scanId] : []));
+    if (!scanIds.length) return { ok: false, code: "save_failed", message: "The check could not be started. Try again." };
+    await Promise.all(scanIds.map((id) => processScan(id, CHECK_BUDGET_MS)));
+
+    // The rank at the business's own point (the middle of the grid), for the result email.
+    let pin: { rank: number | null; checked: boolean; top: { rank: number; name: string }[] } = { rank: null, checked: false, top: [] };
+    if (mapsScan?.ok) {
+      const middle = Math.floor((FREE_CHECK_GRID * FREE_CHECK_GRID) / 2);
+      const { data: p } = await admin.from("scan_points").select("status, rank, top").eq("scan_id", mapsScan.scanId).eq("idx", middle).maybeSingle();
+      if (p?.status === "done") pin = { rank: p.rank ?? null, checked: true, top: ((p.top ?? []) as { rank: number; name: string }[]).slice(0, 5).map((t) => ({ rank: t.rank, name: t.name })) };
     }
-    return {
-      ok: true, businessId: business.id, scanId, service,
-      maps: { keyword: service, rank: hit?.rank ?? null, checked: mapsItems.length > 0, top: mapsItems.slice(0, 5).map((m) => ({ rank: m.rank, name: m.name })) },
-    };
+    return { ok: true, businessId: business.id, scanIds, service, radiusMiles, maps: { keyword: service, ...pin } };
   } finally {
-    await logHouseSpend("free", null, spend).catch(() => undefined);
+    await logHouseSpend("free", null, spend, { workspaceId: input.workspaceId, ref: input.ref ?? null }).catch(() => undefined);
   }
 }
 
@@ -229,8 +231,8 @@ export async function saveCheckReport(input: { workspaceId: string; check: Extra
   const slug = randomToken(12);
   const { check } = input;
   const { data: report, error } = await dbAdmin().from("reports").insert({
-    workspace_id: input.workspaceId, business_id: check.businessId, kind: "free_check", scan_ids: check.scanId ? [check.scanId] : [], share_slug: slug,
-    watermark: true, status: "ready", revoked: input.unlisted, data: { service: check.service, maps: check.maps },
+    workspace_id: input.workspaceId, business_id: check.businessId, kind: "free_check", scan_ids: check.scanIds, share_slug: slug,
+    watermark: true, status: "ready", revoked: input.unlisted, data: { service: check.service, maps: check.maps, radius_miles: check.radiusMiles },
   }).select("id").single();
   return error || !report ? null : { id: report.id, slug };
 }

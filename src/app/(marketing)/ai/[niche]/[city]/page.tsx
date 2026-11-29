@@ -108,7 +108,7 @@ export default async function RegionalPage({ params }: Props) {
 
         <section className="flex flex-col items-start gap-4 rounded-2xl border border-border bg-surface p-[clamp(20px,3vw,36px)]">
           <h2 className="m-0 text-[clamp(22px,2.6vw,30px)] font-semibold tracking-[-0.02em]">Check one business, free</h2>
-          <p className="m-0 max-w-[680px] text-[16px] leading-relaxed text-muted-foreground">See who three AI assistants recommend at a business&apos;s own location, and its Google Maps rank there.</p>
+          <p className="m-0 max-w-[680px] text-[16px] leading-relaxed text-muted-foreground">See where three AI assistants recommend a business across its service area, who they name instead, and its Google Maps rank at the same points.</p>
           <CtaLink href="/#free-check" size="md">Run a free check</CtaLink>
         </section>
       </article>

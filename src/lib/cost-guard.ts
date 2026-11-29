@@ -1,7 +1,7 @@
 import "server-only";
 import { gridSizesText, scanCreditsFor } from "@/lib/cost/credits";
 import { estimateAiGrid, estimateMapsGrid, type EngineRates } from "@/lib/cost/estimate";
-import { costEnv } from "@/lib/env";
+import { costEnv, miscEnv } from "@/lib/env";
 import {
   AI_GRID_SIZES, ENGINE_LABEL, ENGINES, MAPS_GRID_SIZES, type AiGridSize, type Engine, type MapsGridSize, type MapsMode,
 } from "@/lib/pricing-constants";
@@ -105,8 +105,31 @@ export async function houseSpendToday(funding: HouseFunding): Promise<number> {
   return ((data ?? []) as { funding: string; usd: number }[]).filter((r) => r.funding === funding).reduce((s, r) => s + Number(r.usd), 0);
 }
 
-/** May this house-funded action start today? Reserves nothing; `logHouseSpend` records the commit. */
-export async function houseBudgetCheck(funding: HouseFunding, estUsd: number): Promise<{ ok: boolean; message?: string }> {
+/** One workspace's house spend on included scans today (UTC). */
+export async function workspaceSpendToday(workspaceId: string): Promise<number> {
+  const today = new Date().toISOString().slice(0, 10);
+  const { data, error } = await dbAdmin().from("spend_log").select("usd").eq("workspace_id", workspaceId).eq("funding", "credits").eq("day", today);
+  if (error) throw new Error("spend lookup failed");
+  return ((data ?? []) as { usd: number | string }[]).reduce((s, r) => s + Number(r.usd), 0);
+}
+
+/** The operator's own workspaces (owner in ADMIN_USER_IDS) are held only by the house cap, not the per-workspace one. */
+async function isOperatorWorkspace(workspaceId: string): Promise<boolean> {
+  const admins = miscEnv.adminUserIds();
+  if (!admins.length) return false;
+  const { data } = await dbAdmin().from("workspaces").select("owner_id").eq("id", workspaceId).maybeSingle();
+  return !!data?.owner_id && admins.includes(data.owner_id);
+}
+
+export const WORKSPACE_CAP_MESSAGE =
+  "This workspace has used today's included-scan capacity. It resets at 00:00 UTC and your credits are kept. Run it tomorrow, or on your own API keys.";
+
+/**
+ * May this house-funded action start today? Reserves nothing; `logHouseSpend` records the commit.
+ * Included scans (credits) pass two daily caps: the whole house, and the one workspace (when given),
+ * so a single large pack cannot use up the day for every other buyer.
+ */
+export async function houseBudgetCheck(funding: HouseFunding, estUsd: number, workspaceId?: string | null): Promise<{ ok: boolean; message?: string }> {
   if (funding === "internal") return { ok: true };
   const env = costEnv.get();
   const cap = funding === "free" ? env.COST_DAILY_FREE_CAP_USD : env.COST_DAILY_HOUSE_CAP_USD;
@@ -114,17 +137,33 @@ export async function houseBudgetCheck(funding: HouseFunding, estUsd: number): P
   if (spent + estUsd > cap) {
     return { ok: false, message: funding === "free" ? "Today's free checks are used up. Yours is queued for tomorrow." : "Included scans are at today's capacity. Try again tomorrow, or run this scan on your own keys." };
   }
+  if (funding === "credits" && workspaceId && !(await isOperatorWorkspace(workspaceId))) {
+    const mine = await workspaceSpendToday(workspaceId);
+    if (mine + estUsd > env.COST_DAILY_WORKSPACE_CAP_USD) return { ok: false, message: WORKSPACE_CAP_MESSAGE };
+  }
   return { ok: true };
 }
 
-export async function logHouseSpend(funding: HouseFunding, scanId: string | null, perProvider: Record<string, number>) {
-  const rows = Object.entries(perProvider).filter(([, usd]) => usd > 0).map(([provider, usd]) => ({ provider, usd, scan_id: scanId, funding, kind: "commit" }));
+/**
+ * Records house spend. `workspaceId` feeds the per-workspace daily cap; `ref` ties spend without a
+ * scan (lookups, audits) to what it was for, e.g. "prospect:<batch id>" or "free_check:<id>".
+ */
+export async function logHouseSpend(funding: HouseFunding, scanId: string | null, perProvider: Record<string, number>, meta: { workspaceId?: string | null; ref?: string | null } = {}) {
+  const rows = Object.entries(perProvider).filter(([, usd]) => usd > 0).map(([provider, usd]) => ({
+    provider, usd, scan_id: scanId, funding, kind: "commit", workspace_id: meta.workspaceId ?? null, ref: meta.ref ?? null,
+  }));
   if (rows.length) await dbAdmin().from("spend_log").insert(rows);
 }
+
+/**
+ * The most one free-check scan may spend: a 3×3 AI grid on three engines measured $0.141 (Gemini
+ * inside its free grounding allowance) and about $0.27 beyond it; the cap leaves room above that.
+ */
+export const FREE_SCAN_CAP_USD = 0.33;
 
 /** Hard cap on house spend for a credit-funded action: credits × COST_MAX_PER_CREDIT_USD. A free check gets a fixed small cap. */
 export function houseCapUsd(funding: HouseFunding, credits: number): number {
   if (funding === "internal") return Number.POSITIVE_INFINITY;
-  if (funding === "free") return 0.1;
+  if (funding === "free") return FREE_SCAN_CAP_USD;
   return Math.max(1, credits) * costEnv.get().COST_MAX_PER_CREDIT_USD;
 }

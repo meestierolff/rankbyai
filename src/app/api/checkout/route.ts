@@ -5,11 +5,14 @@ import { dbAdmin } from "@/lib/db/clients";
 import { getStripe } from "@/lib/stripe";
 import { startCheckout } from "@/lib/checkout";
 import { checkoutOpen, packsOpen } from "@/lib/availability";
-import { captureServer } from "@/lib/analytics-server";
+import { attributionForWorkspace, attributionFromHeaders, recordEvent } from "@/lib/events";
+import { CHECK_COOKIE, claimCheckBusiness, firstGridCookieLine, readCookie } from "@/lib/free-check-public";
 
 const Body = z.object({
   product_key: z.enum(["lifetime", "pack_25", "pack_100"]),
   expected_price_cents: z.number().int().positive().optional(),
+  /** Started from a free-check result: copy that business into this workspace for the first grid. */
+  from_check: z.boolean().optional(),
 });
 
 export async function POST(request: Request) {
@@ -53,10 +56,18 @@ export async function POST(request: Request) {
         },
       },
     );
-    if (result.status === 200) {
-      await captureServer("checkout_started", ctx.workspace.id, { product_key: parsed.data.product_key, price_cents: result.body.price_cents });
+    const extraHeaders = new Headers({ "Cache-Control": "no-store" });
+    if (result.status === 200 && parsed.data.from_check) {
+      const claimed = await claimCheckBusiness(readCookie(request.headers.get("cookie"), CHECK_COOKIE), ctx.workspace.id).catch(() => null);
+      if (claimed) extraHeaders.append("Set-Cookie", firstGridCookieLine(claimed.businessId, claimed.radiusMiles, new URL(request.url).protocol === "https:"));
     }
-    return Response.json(result.body, { status: result.status, headers: { "Cache-Control": "no-store" } });
+    if (result.status === 200) {
+      await recordEvent("checkout_started", {
+        key: result.body.session_id, workspaceId: ctx.workspace.id, plan: parsed.data.product_key, amountCents: result.body.price_cents,
+        attribution: attributionFromHeaders(request.headers) ?? (await attributionForWorkspace(ctx.workspace.id)), headers: request.headers,
+      });
+    }
+    return Response.json(result.body, { status: result.status, headers: extraHeaders });
   } catch (err) {
     if (err instanceof MissingEnvError) {
       return Response.json(

@@ -8,7 +8,7 @@ export const maxDuration = 300;
  * claim live in runPublicCheck; nothing here trusts the request body.
  */
 export async function POST(request: Request) {
-  const result = await runPublicCheck(readCookie(request.headers.get("cookie"), CHECK_COOKIE)).catch(() => null);
+  const result = await runPublicCheck(readCookie(request.headers.get("cookie"), CHECK_COOKIE), request.headers).catch(() => null);
   const headers = { "Cache-Control": "no-store" };
   if (!result) return Response.json({ error: "unavailable", message: "Free checks are not available right now. Try again later." }, { status: 503, headers });
   if (result.ok) return Response.json({ ok: true }, { headers });

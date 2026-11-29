@@ -7,6 +7,9 @@
  * Maps (DataForSEO); the AI question is built from the listing's category, never from this text.
  */
 
+/** The workspace that owns anonymous free checks' rows (migration 0013). It has no members. */
+export const FREE_CHECK_SYSTEM_WORKSPACE = "00000000-0000-4000-8000-00000000fc02";
+
 export const NAME_MAX = 120;
 export const CITY_MAX = 80;
 const MAX_WORDS = 15;
@@ -92,4 +95,23 @@ export function networkKeys(ip: string): { ipKey: string; prefix: string } {
     return { ipKey: p, prefix: p };
   }
   return { ipKey: ip || "unknown", prefix: ip || "unknown" };
+}
+
+// ───────────────────────── the area a free check covers ─────────────────────────
+
+/**
+ * Miles from the business to the edge of the free check's grid. A check of the business's own pin (or a
+ * tight ring around it) can say "named everywhere" while the business vanishes a few miles out, so the
+ * default is a service area: 10 miles in each direction (the corners are about 14 miles out).
+ */
+export const FREE_CHECK_RADII = [3, 5, 10, 15, 25] as const;
+export type FreeCheckRadius = (typeof FREE_CHECK_RADII)[number];
+export const FREE_CHECK_DEFAULT_RADIUS: FreeCheckRadius = 10;
+/** Points per side of the free check's AI grid and of its Maps grid (the same 9 points). */
+export const FREE_CHECK_GRID = 3;
+
+/** A radius the form offers, or the default for anything else (older checks, a tampered request). */
+export function freeCheckRadius(value: unknown): FreeCheckRadius {
+  const n = Number(value);
+  return (FREE_CHECK_RADII as readonly number[]).includes(n) ? (n as FreeCheckRadius) : FREE_CHECK_DEFAULT_RADIUS;
 }

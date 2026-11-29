@@ -23,6 +23,8 @@ const Body = z.object({
   country: z.string().trim().toUpperCase().refine(isCountryCode).default(DEFAULT_COUNTRY),
   candidates: z.array(Candidate).min(1).max(BATCH_MAX),
   funding: z.enum(["byok", "credits"]).default("byok"),
+  /** Miles from each business to the edge of its grids (2, 5, 10, 15 or 25; default 10). */
+  radius_miles: z.number().optional(),
   confirm: z.boolean().default(false),
 });
 
@@ -32,7 +34,7 @@ export async function POST(request: Request) {
     const parsed = Body.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return err(400, "invalid_body", "Select at least one business and enter the service.");
     const b = parsed.data;
-    const result = await createBatch({ workspaceId: ctx.workspace.id, plan: ctx.workspace.plan, mode: b.mode, niche: b.niche, city: b.city, country: b.country, candidates: b.candidates, funding: b.funding, confirm: b.confirm });
+    const result = await createBatch({ workspaceId: ctx.workspace.id, plan: ctx.workspace.plan, mode: b.mode, niche: b.niche, city: b.city, country: b.country, candidates: b.candidates, funding: b.funding, radiusMiles: b.radius_miles, confirm: b.confirm });
     if (!result.ok) return err(result.status, result.error, result.message, result.estimate ? { estimate: result.estimate } : {});
     await captureServer("prospect_batch_started", ctx.workspace.id, { size: b.candidates.length, mode: b.mode });
     after(() => processBatch(result.batchId));

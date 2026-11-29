@@ -15,7 +15,7 @@ const PRIVATE_TABLES = [
   "orders", "entitlements", "credit_ledger", "ladder_lock", "ladder_holds", "stripe_events", "api_keys",
   "free_checks", "spend_log", "jobs", "rate_limits", "geo_cache", "removal_requests", "feature_request_votes",
   "workspace_domains", "oauth_clients", "oauth_grants", "oauth_codes", "oauth_tokens",
-  "prompt_packs", "prompt_pack_runs", "cited_pages", "citation_target_lists",
+  "prompt_packs", "prompt_pack_runs", "cited_pages", "citation_target_lists", "funnel_events",
 ];
 
 let a: TestUser;
@@ -98,9 +98,11 @@ describe("RLS is enabled everywhere", () => {
     expect(rows.filter((r) => !r.rowsecurity).map((r) => r.tablename)).toEqual([]);
   });
 
-  it("views that leave the database are exactly the two public ones", async () => {
+  it("views that leave the database are exactly the two public ones; the funnel view is the server's only", async () => {
     const rows = await sql<{ viewname: string }>("select viewname from pg_views where schemaname = 'public' order by 1");
-    expect(rows.map((r) => r.viewname)).toEqual(["api_credentials_public", "ladder_state"]);
+    expect(rows.map((r) => r.viewname)).toEqual(["api_credentials_public", "funnel_daily", "ladder_state"]);
+    const [p] = await sql("select has_table_privilege('anonymous', 'public.funnel_daily', 'select') as anonymous, has_table_privilege('authenticated', 'public.funnel_daily', 'select') as authenticated, has_table_privilege('service_role', 'public.funnel_daily', 'select') as server");
+    expect(p).toEqual({ anonymous: false, authenticated: false, server: true });
   });
 });
 

@@ -389,7 +389,7 @@ export const SEO_PAGES: SeoPage[] = [
       ] },
     ],
     faqs: [
-      { q: "Is there a free AI visibility tracker?", a: "RankbyAI has a free check without an account: one map point at the business's own location, on three AI engines, plus its Google Maps rank there. Full grids, history and audits need lifetime access." },
+      { q: "Is there a free AI visibility tracker?", a: "RankbyAI has a free check without an account: a 3×3 grid of points up to 10 miles around the business, on three AI engines, plus its Google Maps rank at the same points. Full grids, history and audits need a scan pack or lifetime access." },
       { q: "What is the difference between an AI visibility tracker, tool and software?", a: "None in practice: the three names describe the same kind of product. What differs between products is where the question is asked, which engines are covered and how you pay." },
       { q: "Which AI engines does RankbyAI check?", a: "ChatGPT (OpenAI's API with web search), Perplexity, and Gemini with Google Maps grounding. API answers can differ from what people see in the consumer apps." },
       { q: "How often should I check AI visibility?", a: "Monthly is enough for most local businesses, and after any change you want to measure. Answers vary from run to run, so look at the pattern across the grid and over time, not at a single cell." },
@@ -997,7 +997,7 @@ export const SEO_PAGES: SeoPage[] = [
       ] },
       { h2: "How do you measure whether you are named?", body: [
         "Ask the question the way a customer would, from the places your customers are, and record the answer. Doing that by hand does not scale, and one answer proves little because answers vary.",
-        { p: ["RankbyAI — our tool — asks ChatGPT, Perplexity and Gemini at each point of a map grid and stores every answer, so you can see where you are named and who is named instead. The ", { text: "free check", href: "/#free-check" }, " runs one point without an account and also looks up your Google Maps rank there. Our ", { text: "AI rank tracker guide", href: "/ai-rank-tracker" }, " explains what the position in an answer means."] },
+        { p: ["RankbyAI — our tool — asks ChatGPT, Perplexity and Gemini at each point of a map grid and stores every answer, so you can see where you are named and who is named instead. The ", { text: "free check", href: "/#free-check" }, " runs 9 points across your area without an account and also looks up your Google Maps rank at each. Our ", { text: "AI rank tracker guide", href: "/ai-rank-tracker" }, " explains what the position in an answer means."] },
         "API answers can differ from the consumer apps, which can use personal history and settings. Compare the same questions, locations and method over time; a tracker measures observations rather than every customer’s experience.",
         "RankbyAI (rankbyai.live) is an AI visibility and map rank tracker for local businesses and agencies, built by Mees Tierolff.",
       ] },
@@ -1009,7 +1009,7 @@ export const SEO_PAGES: SeoPage[] = [
       { q: "How long does it take to show up in ChatGPT?", a: "There is no fixed time and no guarantee. Fix the basics, then measure monthly. Changes to profiles and listings can take weeks to be reflected in the sources assistants use." },
       { q: "Can I pay to be recommended by ChatGPT?", a: "This page is about unpaid answers. We know of no way to buy a place in them, and we would be wary of anyone who claims to sell one." },
       { q: "Does schema markup make ChatGPT recommend me?", a: "Not by itself. Schema states your name, address, phone and services in a form machines read directly, which removes ambiguity. It is one of several basics." },
-      { q: "How do I check whether ChatGPT recommends my business?", a: "Run the free check on our home page: it asks ChatGPT, Perplexity and Gemini at the business's own location, without an account, and shows the result right away." },
+      { q: "How do I check whether ChatGPT recommends my business?", a: "Run the free check on our home page: it asks ChatGPT, Perplexity and Gemini at 9 points up to 10 miles around the business, without an account, and shows who they name instead right away." },
     ],
     related: ["/ai-rank-tracker", "/ai-visibility-tracker", "/map-rank-tracker", "/pricing"],
     updated: "2026-11-26", published: FIRST,

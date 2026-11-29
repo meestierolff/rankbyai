@@ -57,7 +57,7 @@ const money = (v: number) => "$" + (v < 1 ? v.toFixed(3) : v.toFixed(2));
 
 /** Scan setup: pick, see the estimate, confirm. The server recomputes everything; nothing here is trusted. */
 export function ScanForm({
-  kind, businesses, keys, credits, included, locked, defaultBusinessId,
+  kind, businesses, keys, credits, included, locked, keysAllowed = true, defaultBusinessId,
 }: {
   kind: "ai" | "maps";
   businesses: FormBusiness[];
@@ -66,6 +66,8 @@ export function ScanForm({
   /** Which of our own keys are in place, i.e. what included scans can run today. */
   included: IncludedScans;
   locked: boolean;
+  /** False without lifetime access: a scan pack runs on included credits only, so "My own keys" is not offered. */
+  keysAllowed?: boolean;
   defaultBusinessId?: string;
 }) {
   const router = useRouter();
@@ -75,7 +77,7 @@ export function ScanForm({
   const firstGrid = kind === "ai" ? 3 : 7;
   // Open on what this workspace can actually run: its own keys, or included scans when it has
   // credits and no keys.
-  const firstFunding = defaultFunding({ ownKeys, credits, cost: scanCredits(kind, firstGrid), includedOpen });
+  const firstFunding: FundingChoice = keysAllowed ? defaultFunding({ ownKeys, credits, cost: scanCredits(kind, firstGrid), includedOpen }) : "credits";
   const enginesFor = (f: FundingChoice) => ENGINES.filter((e) => (f === "credits" ? included.engines.includes(e) : keys[e]));
 
   const [businessId, setBusinessId] = useState(first?.id ?? "");
@@ -88,7 +90,8 @@ export function ScanForm({
   const [skip, setSkip] = useState<number[]>([]);
   // A grid centre chosen on the map; null = the business's own map point.
   const [centre, setCentre] = useState<Pt | null>(null);
-  const [radius, setRadius] = useState(2);
+  // A service area by default: a tight ring around the pin can say "named everywhere" while the business is missing a few miles out.
+  const [radius, setRadius] = useState(10);
   const [mode, setMode] = useState<"standard" | "priority" | "live">("priority");
   const [repeat, setRepeat] = useState<"none" | "weekly" | "monthly">("none");
   // Consistency check (AI only): the same question twice, and/or once or twice in a second language.
@@ -298,7 +301,7 @@ export function ScanForm({
             <span className={labelClass}>Radius</span>
             <Segmented
               label="Radius" value={radius} onChange={setRadius}
-              options={[{ value: 1, label: "1 mi" }, { value: 2, label: "2 mi" }, { value: 5, label: "5 mi" }, { value: 10, label: "10 mi" }]}
+              options={[{ value: 2, label: "2 mi" }, { value: 5, label: "5 mi" }, { value: 10, label: "10 mi" }, { value: 15, label: "15 mi" }, { value: 25, label: "25 mi" }]}
             />
           </div>
         </div>
@@ -339,7 +342,7 @@ export function ScanForm({
           </div>
         ) : null}
 
-        {consistency ? null : <div className="flex flex-col gap-[6px]">
+        {consistency || !keysAllowed ? null : <div className="flex flex-col gap-[6px]">
           <span className={labelClass}>Repeat</span>
           <Segmented
             label="Repeat" value={repeat} onChange={setRepeat}
@@ -355,10 +358,14 @@ export function ScanForm({
         <div className="flex flex-col gap-[6px]">
           <span className={labelClass}>Paid with</span>
           {/* Short labels: the balance is in the line below, so a large number can never cut the label off. */}
-          <Segmented
-            label="Funding" value={funding} onChange={pickFunding}
-            options={[{ value: "byok" as const, label: "My own keys" }, { value: "credits" as const, label: "Included scans" }]}
-          />
+          {keysAllowed ? (
+            <Segmented
+              label="Funding" value={funding} onChange={pickFunding}
+              options={[{ value: "byok" as const, label: "My own keys" }, { value: "credits" as const, label: "Included scans" }]}
+            />
+          ) : (
+            <span className="text-[15px] text-fg">Included scans, on our API keys</span>
+          )}
           {funding === "credits" ? (
             blocker ? <span className="text-[13px] text-amber">{blocker}</span> : (
               <span className="text-[13px] text-dim">This {what} costs {plural(cost, "credit")}. You have {creditsLeft(credits)}. The API cost is ours.</span>

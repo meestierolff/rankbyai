@@ -1,4 +1,7 @@
 import "server-only";
+import { recordFirstScan } from "@/lib/events";
+import { FREE_CHECK_SYSTEM_WORKSPACE } from "@/lib/free-check-input";
+import { canRunWith, KEYS_NEED_LIFETIME } from "@/lib/plan-access";
 import { createHmac } from "node:crypto";
 import { creditsFor, estimateScan, houseBudgetCheck, houseCapUsd, logHouseSpend, runningScanCount, validateSpec, BYOK_MAX_RUNNING_SCANS, type Estimate, type HouseFunding, type ScanSpec } from "@/lib/cost-guard";
 import { withinCap } from "@/lib/cost/credits";
@@ -152,8 +155,8 @@ export async function createScan(input: CreateScanInput): Promise<CreateScanResu
   const estimate = await estimateScan(spec);
   if (!input.confirm) return fail(409, "confirmation_required", "Review the estimate, then confirm to run.", estimate);
 
-  const paidFunding = input.funding === "byok" || input.funding === "credits";
-  if (paidFunding && input.plan !== "lifetime") return fail(403, "lifetime_required", "Running scans needs lifetime access.", estimate);
+  // Lifetime runs on its own keys or credits; a scan pack (credits without lifetime) runs on ours.
+  if (!canRunWith(input.plan, input.funding)) return fail(403, "lifetime_required", KEYS_NEED_LIFETIME, estimate);
 
   const creds = await resolveCredentials(input.workspaceId, input.funding);
   if (spec.kind === "maps" && !creds.dataforseo) {
@@ -172,7 +175,7 @@ export async function createScan(input: CreateScanInput): Promise<CreateScanResu
   }
   const credits = input.funding === "credits" && !input.noCharge ? creditsFor(spec) : 0;
   if (input.funding !== "byok") {
-    const budget = await houseBudgetCheck(input.funding as HouseFunding, estimate.highUsd);
+    const budget = await houseBudgetCheck(input.funding as HouseFunding, estimate.highUsd, input.workspaceId);
     if (!budget.ok) return fail(429, "daily_cap", budget.message ?? "Daily capacity reached.", estimate);
   }
 
@@ -457,7 +460,7 @@ async function runAi(scan: ScanRow, business: BusinessRow, creds: ProviderCreden
     });
   }));
 
-  if (house) await logHouseSpend(scan.funding as HouseFunding, scan.id, perProvider);
+  if (house) await logHouseSpend(scan.funding as HouseFunding, scan.id, perProvider, { workspaceId: scan.workspace_id });
 }
 
 /** Has this key owner used up the month's 5,000 free grounded Gemini requests (as far as we can see)? */
@@ -580,7 +583,7 @@ async function runMaps(scan: ScanRow, business: BusinessRow, creds: ProviderCred
       await extendLease(scan.id);
     }
   }
-  if (house) await logHouseSpend(scan.funding as HouseFunding, scan.id, perProvider);
+  if (house) await logHouseSpend(scan.funding as HouseFunding, scan.id, perProvider, { workspaceId: scan.workspace_id });
 }
 
 /** A DataForSEO pingback for one task: store that point, then finalise if it was the last. */
@@ -620,6 +623,7 @@ async function finalizeIfComplete(scan: ScanRow, business: BusinessRow) {
       status, summary: { ...base, ...summary }, actual_cost_usd: cost, finished_at: new Date().toISOString(), lease_until: null,
       error: status === "failed" ? "No engine returned an answer. Check your API keys." : null,
     }).eq("id", scan.id).in("status", ["queued", "running"]);
+    if (status !== "failed" && scan.workspace_id !== FREE_CHECK_SYSTEM_WORKSPACE) await recordFirstScan(scan.workspace_id, { kind: scan.kind, funding: scan.funding });
     return;
   }
 
@@ -637,6 +641,7 @@ async function finalizeIfComplete(scan: ScanRow, business: BusinessRow) {
     status, summary: { ...base, ...summary }, actual_cost_usd: cost, finished_at: new Date().toISOString(), lease_until: null,
     error: status === "failed" ? "No point returned results. Check your DataForSEO login and balance." : null,
   }).eq("id", scan.id).in("status", ["queued", "running"]);
+  if (status !== "failed" && scan.workspace_id !== FREE_CHECK_SYSTEM_WORKSPACE) await recordFirstScan(scan.workspace_id, { kind: scan.kind, funding: scan.funding });
 }
 
 /** Scans that are queued or running with no live worker (timeout, deploy, crash). Called by cron. */

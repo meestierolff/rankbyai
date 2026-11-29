@@ -22,7 +22,7 @@ export default function PrivacyPage() {
     <ProsePage
       eyebrow="Legal"
       title="Privacy Policy"
-      updated="20 November 2026"
+      updated="29 November 2026"
       intro="This page says what personal data RankbyAI collects, why we collect it, who handles it for us and what your rights are under the EU General Data Protection Regulation (GDPR)."
     >
       <h2>1. Who is responsible</h2>
@@ -263,8 +263,12 @@ export default function PrivacyPage() {
         <li>A sign-in cookie that keeps you logged in.</li>
         <li>Cloudflare Turnstile may store data in your browser to tell people from bots.</li>
         <li>
-          Two free-check cookies, rb_fc and rb_fv: a random key that lets only your browser open your free-check result, and a random visitor ID that enforces one check per person. They
-          last 30 days and one year.
+          Three free-check cookies: rb_fc, a random key that lets only your browser open your free-check result (30 days); rb_fv, a random visitor ID that enforces one check per person
+          (one year); and rb_fcm, which only says that this browser has a free check, so the home page can show your result again (30 days, no ID in it).
+        </li>
+        <li>
+          rb_fg, set when you buy from a free-check result: the ID of the business you checked, so its full grid can start once the payment is confirmed. It lasts one day and is
+          removed when the grid starts.
         </li>
         <li>Stripe sets its own cookies on its checkout page.</li>
       </ul>
@@ -295,6 +299,11 @@ export default function PrivacyPage() {
       <p>
         If you arrive through a link with utm parameters or a Google click ID, we keep them in a first-party cookie (rb_attr) for up to 90 days, but only as far as your consent allows: utm
         parameters with analytics consent, click IDs with advertising consent. Without consent nothing is kept, and an existing cookie is removed when you say no.
+      </p>
+      <p>
+        Our server also counts a few steps: a free check started and finished, a sign-up, a first key connected, a first scan, a shared report, a checkout started and a purchase. Each
+        count holds the step, the date, your workspace (once you have an account), the product and amount for a purchase, and the campaign source only where the cookie above holds one.
+        No IP address, no device data and no cookie are used for these counts.
       </p>
       <h3>Vercel Web Analytics</h3>
       <p>

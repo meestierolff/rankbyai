@@ -231,6 +231,6 @@ export async function generateFixKit(auditId: string, workspaceId: string, regen
   if (current) await admin.from("fix_kits").delete().eq("id", current.id);
   const { data: saved, error } = await admin.from("fix_kits").insert(row).select("*").single<FixKit>();
   if (error || !saved) return { ok: false, status: 500, error: "server_error", message: "The Fix Kit could not be saved. Try again." };
-  if (audit.funding !== "byok" && costUsd > 0) await logHouseSpend("credits", null, { openai: costUsd });
+  if (audit.funding !== "byok" && costUsd > 0) await logHouseSpend("credits", null, { openai: costUsd }, { workspaceId: audit.workspace_id, ref: `audit:${audit.id}` });
   return { ok: true, kit: saved, note };
 }

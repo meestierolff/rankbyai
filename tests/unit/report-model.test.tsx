@@ -96,11 +96,23 @@ describe("headline and verdict", () => {
     expect(verdict(view)).toBe(view.opener);
   });
 
-  it("builds a plain sentence from the counts otherwise", () => {
+  it("builds a plain sentence from the counts otherwise, the gap first and the good news second", () => {
     const view = VARIANTS["maps-only"].build();
-    expect(verdict(view)).toBe(`Pecan Row Dentistry is in the top 3 for “dentist” at ${view.maps!.top3Points} of ${view.maps!.pointsDone} points around Austin.`);
+    const m = view.maps!;
+    expect(verdict(view)).toBe(
+      m.top3Points < m.pointsDone
+        ? `Pecan Row Dentistry is outside the top 3 for “dentist” at ${m.pointsDone - m.top3Points} of ${m.pointsDone} points around Austin.${m.top3Points ? ` It is in the Maps top 3 at ${m.top3Points} of ${m.pointsDone}.` : ""}`
+        : `Pecan Row Dentistry is in the top 3 for “dentist” at all ${m.pointsDone} points around Austin.`,
+    );
     const big = VARIANTS.big.build();
-    expect(verdict(big)).toContain(`at ${big.ai!.pointsMentioned} of ${big.ai!.pointsChecked} points`);
+    const k = big.ai!.pointsChecked;
+    const named = big.ai!.pointsMentioned;
+    const text = verdict(big);
+    expect(named).toBeGreaterThan(0);
+    expect(named).toBeLessThan(k);
+    // Where it is missing comes before where it is named.
+    expect(text.indexOf(`At ${k - named} of ${k} points`)).toBe(0);
+    expect(text.indexOf(`was named at ${named} of ${k}`)).toBeGreaterThan(text.indexOf("did not name"));
     expect(big.maps!.pointsSkipped).toBeGreaterThan(0);
     expect(big.maps!.pointsDone + big.maps!.pointsFailed + big.maps!.pointsSkipped).toBe(225);
   });

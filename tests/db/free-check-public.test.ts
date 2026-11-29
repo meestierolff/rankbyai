@@ -14,7 +14,7 @@ vi.mock("@/lib/email", () => ({
 }));
 
 const {
-  captureResultEmail, cleanUpFreeChecks, FREE_CHECK_SYSTEM_WORKSPACE, loadPublicCheck, markCompletedShown, MAX_ATTEMPTS, RESERVE_USD, runPublicCheck, startPublicCheck, withdrawEmail,
+  captureResultEmail, claimCheckBusiness, cleanUpFreeChecks, FREE_CHECK_SYSTEM_WORKSPACE, loadPublicCheck, markCompletedShown, MAX_ATTEMPTS, RESERVE_USD, runPublicCheck, startPublicCheck, withdrawEmail,
 } = await import("@/lib/free-check-public");
 const { getReportView } = await import("@/lib/reports");
 
@@ -39,8 +39,8 @@ interface Visitor { ip: string; ua: string; visitorId: string | null; cookie: st
 const visitor = (n: number, ip = `203.0.113.${n}`): Visitor => ({ ip, ua: `Mozilla/5.0 test-browser-${n}`, visitorId: null, cookie: null });
 const headersOf = (v: Visitor) => new Headers({ "user-agent": v.ua, "accept-language": "en-US" });
 
-async function start(v: Visitor, businessName = "Northgate Family Dental", city = "Austin, TX") {
-  const r = await startPublicCheck({ ip: v.ip, headers: headersOf(v), visitorId: v.visitorId, checkCookie: v.cookie, businessName, city, country: "US" });
+async function start(v: Visitor, businessName = "Northgate Family Dental", city = "Austin, TX", radiusMiles?: number) {
+  const r = await startPublicCheck({ ip: v.ip, headers: headersOf(v), visitorId: v.visitorId, checkCookie: v.cookie, businessName, city, country: "US", radiusMiles });
   if (r.ok) {
     v.visitorId = r.visitorId;
     v.cookie = `${r.id}.${r.secret}`;
@@ -69,15 +69,19 @@ describe("public free check: without an account", () => {
     expect(state.kind).toBe("done");
     if (state.kind !== "done") return;
     expect(state.view.kind).toBe("free_check");
-    expect(state.view.ai?.single).toHaveLength(3);
-    expect(state.view.maps?.single?.rank).toBe(1);
+    // A 3×3 grid out to the service area (10 miles by default), AI and Maps at the same 9 points.
+    expect(state.view.ai?.n).toBe(3);
+    expect(state.view.ai?.pointsChecked).toBe(9);
+    expect(state.view.ai?.radiusMiles).toBe(10);
+    expect(state.view.maps?.n).toBe(3);
+    expect(state.view.maps?.pointsDone).toBe(9);
 
     // Stored in the system workspace, funded by the house, and its share link never opens.
     const [report] = await sql<{ workspace_id: string; revoked: boolean; share_slug: string }>("select workspace_id, revoked, share_slug from public.reports");
     expect(report).toMatchObject({ workspace_id: FREE_CHECK_SYSTEM_WORKSPACE, revoked: true });
     expect(await getReportView(report.share_slug)).toBeNull();
-    const [scan] = await sql<{ funding: string; workspace_id: string }>("select funding, workspace_id from public.scans");
-    expect(scan).toEqual({ funding: "free", workspace_id: FREE_CHECK_SYSTEM_WORKSPACE });
+    const scans = await sql<{ funding: string; workspace_id: string }>("select funding, workspace_id from public.scans");
+    expect(scans).toEqual([{ funding: "free", workspace_id: FREE_CHECK_SYSTEM_WORKSPACE }, { funding: "free", workspace_id: FREE_CHECK_SYSTEM_WORKSPACE }]);
 
     // A wrong secret, or no cookie, sees nothing.
     const [id] = v.cookie!.split(".");
@@ -85,9 +89,10 @@ describe("public free check: without an account", () => {
     expect(await loadPublicCheck(null)).toEqual({ kind: "none" });
     expect(await runPublicCheck(`${id}.${"x".repeat(32)}`)).toMatchObject({ ok: false, status: 404 });
 
-    // Running it again is idempotent: no second scan.
+    // Running it again is idempotent: no second pair of scans, and free_check_completed is recorded once.
     expect(await runPublicCheck(v.cookie)).toEqual({ ok: true });
-    expect((await sql("select 1 from public.scans")).length).toBe(1);
+    expect((await sql("select 1 from public.scans")).length).toBe(2);
+    expect(await sql("select name from public.funnel_events")).toEqual([{ name: "free_check_completed" }]);
   });
 
   it("stores hashes, never the IP, user agent or secret", async () => {
@@ -105,7 +110,7 @@ describe("public free check: without an account", () => {
     await start(v);
     expect(await markCompletedShown(v.cookie)).toBeNull(); // not run yet: nothing to report
     await runPublicCheck(v.cookie);
-    expect(await markCompletedShown(v.cookie)).toMatchObject({ first: true, engines: 3, mapsRank: 1 });
+    expect(await markCompletedShown(v.cookie)).toEqual({ first: true });
     expect(await markCompletedShown(v.cookie)).toMatchObject({ first: false });
   });
 });
@@ -157,20 +162,20 @@ describe("public free check: limits", () => {
 
 describe("public free check: budget (hard caps)", () => {
   it("refuses to start when today's budget is used up, and says so", async () => {
-    await sql("insert into public.spend_log (provider, usd, funding) values ('openai', 2.95, 'free')"); // daily cap $3
+    await sql("insert into public.spend_log (provider, usd, funding) values ('openai', 9.95, 'free')"); // daily cap $10
     expect(await start(visitor(1))).toMatchObject({ ok: false, status: 429, error: "day_cap" });
     expect(await sql("select 1 from public.free_checks")).toEqual([]);
   });
 
   it("refuses when this month's budget is used up, even with today free", async () => {
-    await sql("insert into public.spend_log (provider, usd, funding, day) values ('openai', 29.95, 'free', date_trunc('month', now() at time zone 'utc')::date)"); // monthly cap $30
+    await sql("insert into public.spend_log (provider, usd, funding, day) values ('openai', 149.95, 'free', date_trunc('month', now() at time zone 'utc')::date)"); // monthly cap $150
     expect(await start(visitor(1))).toMatchObject({ ok: false, status: 429, error: "month_cap" });
   });
 
   it("a check started before the cap waits instead of running, then runs when there is room", async () => {
     const v = visitor(1);
     await start(v);
-    await sql("insert into public.spend_log (provider, usd, funding) values ('openai', 2.95, 'free')");
+    await sql("insert into public.spend_log (provider, usd, funding) values ('openai', 9.95, 'free')");
     expect(await runPublicCheck(v.cookie)).toMatchObject({ ok: false, status: 429, error: "day_cap", waiting: true });
     expect(await sql("select 1 from public.scans")).toEqual([]); // nothing was called
     expect(await loadPublicCheck(v.cookie)).toMatchObject({ kind: "waiting" });
@@ -278,5 +283,37 @@ describe("public free check: optional email after the result", () => {
     await runPublicCheck(v.cookie);
     const stranger: Visitor = { ...visitor(9, "198.51.100.9"), cookie: `${v.cookie!.split(".")[0]}.${"y".repeat(32)}` };
     expect(await capture(stranger, "owner@agency.example")).toMatchObject({ ok: false, status: 404 });
+  });
+});
+
+describe("public free check: the area it covers, and on to a purchase", () => {
+  it("runs at the radius the visitor chose; anything the form does not offer becomes the 10-mile default", async () => {
+    const wide = visitor(1);
+    await start(wide, "Northgate Family Dental", "Austin, TX", 25);
+    await runPublicCheck(wide.cookie);
+    const odd = visitor(2);
+    await start(odd, "Lakeside Dental Studio", "Austin, TX", 7);
+    await runPublicCheck(odd.cookie);
+    const radii = await sql<{ radius_miles: string }>("select radius_miles from public.free_checks order by radius_miles");
+    expect(radii.map((r) => Number(r.radius_miles))).toEqual([10, 25]);
+    const scans = await sql<{ radius_miles: string }>("select distinct radius_miles from public.scans order by radius_miles");
+    expect(scans.map((r) => Number(r.radius_miles))).toEqual([10, 25]);
+  });
+
+  it("copies the checked business into the buyer's workspace once, and only for the browser that ran the check", async () => {
+    const v = visitor(1);
+    await start(v, "Northgate Family Dental", "Austin, TX", 15);
+    expect(await claimCheckBusiness(v.cookie, "00000000-0000-4000-8000-00000000fc02")).toBeNull(); // not run yet
+    await runPublicCheck(v.cookie);
+    const [{ id: owner }] = await sql<{ id: string }>("insert into public.profiles (id, email) values (gen_random_uuid(), 'claim-buyer@test.rankbyai.local') returning id");
+    const [{ id: ws }] = await sql<{ id: string }>("insert into public.workspaces (owner_id, name) values ($1, 'Buyer') returning id", [owner]);
+    const first = await claimCheckBusiness(v.cookie, ws);
+    expect(first).toMatchObject({ radiusMiles: 15 });
+    expect(await claimCheckBusiness(v.cookie, ws)).toEqual(first); // the same copy, not a second one
+    expect(await claimCheckBusiness(`${v.cookie!.split(".")[0]}.${"x".repeat(32)}`, ws)).toBeNull();
+    const copies = await sql<{ name: string; workspace_id: string }>("select name, workspace_id from public.businesses where workspace_id = $1", [ws]);
+    expect(copies).toHaveLength(1);
+    await sql("delete from public.workspaces where id = $1", [ws]);
+    await sql("delete from public.profiles where id = $1", [owner]);
   });
 });

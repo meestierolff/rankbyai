@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ctaClass } from "@/components/brand/primitives";
-import { track } from "@/lib/analytics";
 
 export function RunFreeCheck() {
   const [message, setMessage] = useState<string | null>(null);
@@ -21,7 +20,6 @@ export function RunFreeCheck() {
           const res = await fetch("/api/free-check/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fc }) });
           const json = (await res.json().catch(() => ({}))) as { slug?: string; message?: string; error?: string };
           if (res.ok && json.slug) {
-            track("free_check_completed");
             window.location.replace(`/r/${json.slug}`);
             return;
           }

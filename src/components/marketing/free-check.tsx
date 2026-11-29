@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { takeIndexCheckSource } from "@/lib/ai-index/check-source";
-import { track } from "@/lib/analytics";
 import { COUNTRY_OPTION_GROUPS, countryLanguageNote, DEFAULT_COUNTRY } from "@/lib/countries";
+import { FREE_CHECK_DEFAULT_RADIUS, FREE_CHECK_RADII } from "@/lib/free-check-input";
 import { creamClass, LpEyebrow } from "./lp";
 import { resetTurnstile, TurnstileWidget } from "./turnstile-widget";
 
@@ -16,8 +16,9 @@ const field =
 const FAILED = "Something went wrong. Try again.";
 
 /**
- * Free check lead magnet (brief 10.4): one point, three AI engines + Maps rank, no account and no card.
- * Submitting starts the check and opens /free-check, where it runs and the result is shown.
+ * Free check lead magnet on /free-check (the homepage hero has its own form, components/marketing/hero-check):
+ * 9 points across a service area (default 10 miles), three AI engines + the Maps rank at each, no account
+ * and no card. Submitting starts the check; /free-check runs it and shows the result.
  * `notice` is a message from an earlier attempt (shown on /free-check, e.g. "not found on Google Maps").
  */
 export function FreeCheck({ turnstileSiteKey, open = true, headingLevel = 2, notice }: { turnstileSiteKey: string; open?: boolean; headingLevel?: 1 | 2; notice?: string }) {
@@ -25,6 +26,7 @@ export function FreeCheck({ turnstileSiteKey, open = true, headingLevel = 2, not
   const [error, setError] = useState<string | null>(notice ?? null);
   const [existing, setExisting] = useState(false);
   const [country, setCountry] = useState(DEFAULT_COUNTRY);
+  const [radius, setRadius] = useState<number>(FREE_CHECK_DEFAULT_RADIUS);
   const router = useRouter();
   const Heading = headingLevel === 1 ? "h1" : "h2";
 
@@ -35,11 +37,11 @@ export function FreeCheck({ turnstileSiteKey, open = true, headingLevel = 2, not
           <div>
             <LpEyebrow className="block">Free check</LpEyebrow>
             <Heading className="mt-4 mb-0 text-[clamp(28px,3.4vw,36px)] leading-[1.08] font-semibold tracking-[-0.04em] text-balance">
-              Does AI recommend this business? Check one point, free.
+              Does AI recommend this business across its area? Check it free.
             </Heading>
             <p className="mt-4 mb-0 text-[15.5px] leading-[1.6] text-lp-muted">
-              Enter a business, its city and its country. We ask three AI assistants who they recommend at the business&apos;s own location and look up its Google
-              Maps rank there. You see the result on the next page. No sign-up, no card.
+              Enter a business, its city and its country. We ask three AI assistants who they recommend at 9 points across the area, up to 10 miles out (you
+              choose), and look up its Google Maps rank at the same points. You see who they name instead. No sign-up, no card.
             </p>
           </div>
           <form
@@ -52,12 +54,11 @@ export function FreeCheck({ turnstileSiteKey, open = true, headingLevel = 2, not
               const form = e.currentTarget;
               const fd = new FormData(form);
               const indexSource = takeIndexCheckSource();
-              track("free_check_started", indexSource ? { source_page: indexSource } : undefined);
               try {
                 const res = await fetch("/api/free-check", {
                   method: "POST",
                   headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ business_name: fd.get("business_name"), city: fd.get("city"), country, turnstile_token: fd.get("cf-turnstile-response") ?? undefined }),
+                  body: JSON.stringify({ business_name: fd.get("business_name"), city: fd.get("city"), country, radius_miles: radius, turnstile_token: fd.get("cf-turnstile-response") ?? undefined, ...(indexSource ? { source_page: indexSource } : {}) }),
                 });
                 const json = (await res.json().catch(() => ({}))) as { message?: string; next?: string; error?: string };
                 if (res.ok && json.next) {
@@ -92,6 +93,12 @@ export function FreeCheck({ turnstileSiteKey, open = true, headingLevel = 2, not
                     {g.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                   </optgroup>
                 ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="sr-only">Area to check</span>
+              <select name="radius_miles" value={radius} onChange={(e) => setRadius(Number(e.target.value))} className={`${field} min-w-0 cursor-pointer`}>
+                {FREE_CHECK_RADII.map((r) => <option key={r} value={r}>{r} miles around it{r === FREE_CHECK_DEFAULT_RADIUS ? " (service area)" : ""}</option>)}
               </select>
             </label>
             {countryLanguageNote(country) ? <p className="m-0 text-[12.5px] leading-[1.55] text-lp-dim">{countryLanguageNote(country)}</p> : null}

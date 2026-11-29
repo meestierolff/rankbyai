@@ -1,4 +1,5 @@
 import "server-only";
+import { canRunWith, KEYS_NEED_LIFETIME } from "@/lib/plan-access";
 import { randomUUID } from "node:crypto";
 import { BYOK_MAX_RUNNING_SCANS, creditsFor, houseBudgetCheck, runningScanCount, type Estimate, type HouseFunding } from "@/lib/cost-guard";
 import { languageName } from "@/lib/countries";
@@ -113,7 +114,7 @@ export async function startConsistency(input: ConsistencyInput): Promise<Consist
   if (!input.confirm) return { ok: false, status: 409, error: "confirmation_required", message: "Review the estimate, then confirm to run.", estimate };
 
   // Everything the whole group needs, before any run exists.
-  if (input.plan !== "lifetime") return { ok: false, status: 403, error: "lifetime_required", message: "Running scans needs lifetime access.", estimate };
+  if (!canRunWith(input.plan, input.funding)) return { ok: false, status: 403, error: "lifetime_required", message: KEYS_NEED_LIFETIME, estimate };
   if (input.funding === "byok" && (await runningScanCount(input.workspaceId)) >= BYOK_MAX_RUNNING_SCANS) {
     return { ok: false, status: 429, error: "too_many_running", message: `You already have ${BYOK_MAX_RUNNING_SCANS} scans running. Wait for one to finish.`, estimate };
   }
@@ -121,7 +122,7 @@ export async function startConsistency(input: ConsistencyInput): Promise<Consist
     const need = creditsFor(spec) * roles.length;
     const { data: balance } = await dbAdmin().rpc("credit_balance", { p_workspace_id: input.workspaceId });
     if (Number(balance ?? 0) < need) return { ok: false, status: 402, error: "insufficient_credits", message: `This needs ${need} scan credits (${roles.length} runs). Buy a pack on the Billing page, or run it on your own keys.`, estimate };
-    const cap = await houseBudgetCheck(input.funding as HouseFunding, estimate.highUsd);
+    const cap = await houseBudgetCheck(input.funding as HouseFunding, estimate.highUsd, input.workspaceId);
     if (!cap.ok) return { ok: false, status: 429, error: "daily_cap", message: cap.message ?? "Daily capacity reached.", estimate };
   }
 

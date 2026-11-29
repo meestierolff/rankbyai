@@ -50,7 +50,9 @@ describe("live ladder line", () => {
     const heroZero = render(zero, <Hero costs={costs} />);
     expect(heroZero).not.toContain(LINE);
     expect(heroZero).not.toContain("left at"); // the old pill is gone
-    expect(heroZero).toContain("AI visibility you pay for once.");
+    // The headline is the outcome for an agency; "Pay once" is the second line, not the first.
+    expect(heroZero).toContain("Show any prospect who ChatGPT recommends instead of them.");
+    expect(heroZero.indexOf("Pay once.")).toBeGreaterThan(heroZero.indexOf("Show any prospect"));
     const pricingZero = render(zero, <Pricing costs={costs} />);
     expect(pricingZero).not.toContain(LINE);
     expect(pricingZero).toContain("$29 once."); // the card still shows the live price

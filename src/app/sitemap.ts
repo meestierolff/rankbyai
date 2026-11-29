@@ -15,6 +15,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     changeFrequency: p.path === "/" ? "daily" : "monthly",
     priority: p.path === "/" ? 1 : 0.5,
   }));
+  fixed.push({ url: "https://rankbyai.live/free-check" });
   const index = indexPublished ? indexSitemapPaths(cities).map(path => ({ url: `https://rankbyai.live${path}`, lastModified: updatedAt!, changeFrequency: "monthly" as const, priority: 0.4 })) : [];
   return [...fixed, ...index, ...regional.map((r) => ({ url: `${publicEnv.siteUrl}/ai/${r.niche_slug}/${r.city_slug}`, lastModified: r.last_updated, changeFrequency: "weekly" as const, priority: 0.4 }))];
 }

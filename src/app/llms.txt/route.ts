@@ -45,7 +45,7 @@ Scans run through official APIs only (DataForSEO for Google Maps results, OpenAI
 - One payment, no subscription. ${pricing}
 - ${open ? `Optional included-scan packs: ${packs}. Credits never expire.` : `Included-scan packs (${packs}) are coming soon and not on sale yet; today every scan needs the customer's own DataForSEO login and at least one AI key.`}
 - ${REFUND_DAYS}-day refund, no questions. API vendor fees for scans already run cannot be refunded.
-- Free check: one map point at a business's own location on three AI engines plus its Google Maps rank, without an account and without a card, at ${site}/#free-check. One per person; results are shown only to the browser that ran them.
+- Free check: a 3×3 grid of points up to 10 miles from a business in each direction (3 to 25 miles, the visitor chooses), on three AI engines plus the Google Maps rank at the same points, without an account and without a card, at ${site}/#free-check. One per person; results are shown only to the browser that ran them.
 
 ## What it is not
 - Not affiliated with or endorsed by OpenAI, Perplexity, Google or DataForSEO.

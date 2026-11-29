@@ -1,11 +1,13 @@
 import "server-only";
 import { cache } from "react";
 import { io } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { captureServer } from "@/lib/analytics-server";
+import { attributionFromCookieHeader } from "@/lib/attribution";
 import { isAuthConfigured, neonAuth } from "@/lib/auth-neon/server";
 import { dbAdmin, dbUser, IDENTITY_MISSING, isDatabaseConfigured } from "@/lib/db/clients";
 import { miscEnv } from "@/lib/env";
+import { recordEvent } from "@/lib/events";
 
 export { safeNextPath } from "@/lib/safe-next";
 
@@ -80,8 +82,10 @@ export const getSessionContext = cache(async (): Promise<SessionContext | null> 
     // First sign-in: create the profile and a personal workspace, then read it back through RLS.
     const { error } = await dbAdmin().rpc("ensure_user", { p_id: user.id, p_email: user.email });
     if (error) return null;
-    await captureServer("signup_completed", user.id);
     membership = await loadMembership(user.id);
+    // Once per account (the dedupe key is the user id), with the campaign the visitor arrived with.
+    const h = await headers().catch(() => null);
+    await recordEvent("signup_completed", { key: user.id, workspaceId: membership?.workspace.id ?? null, attribution: attributionFromCookieHeader(h?.get("cookie")), headers: h });
   }
   if (!membership) return null;
   return { user, workspace: membership.workspace, role: membership.role, isAdmin: miscEnv.adminUserIds().includes(user.id) };

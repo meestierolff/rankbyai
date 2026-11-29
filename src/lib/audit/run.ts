@@ -73,7 +73,7 @@ export interface CreateAuditInput {
   /** The service customers search for, e.g. "dentist". Used for the Maps lookup, the AI prompt and the on-page check. */
   service: string;
   months?: number;
-  funding: Extract<Funding, "byok" | "credits">;
+  funding: Extract<Funding, "byok" | "credits" | "plan">;
   confirm: boolean;
   /** Part of a prospect report: already paid for by the batch, homepage-only, and not counted against the running limit. */
   quick?: boolean;
@@ -274,7 +274,7 @@ interface AuditRow {
   id: string;
   workspace_id: string;
   business_id: string;
-  funding: Extract<Funding, "byok" | "credits">;
+  funding: Extract<Funding, "byok" | "credits" | "plan">;
   status: string;
   inputs: { service?: string; months?: number; quick?: boolean } & Row;
 }

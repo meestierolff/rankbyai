@@ -89,7 +89,15 @@ export const SecondaryLink = ({ href, children }: { href: string; children: Reac
 
 /** Shown across /app while the workspace has not bought lifetime access. */
 /** Shown to a workspace without lifetime access: sample data until it buys, then its credit balance. */
-export function LockedBanner({ credits = 0 }: { credits?: number }) {
+export function LockedBanner({ credits = 0, pitchPlan = false }: { credits?: number; pitchPlan?: boolean }) {
+  if (pitchPlan && credits <= 0) {
+    return (
+      <div role="note" className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-inset px-[clamp(16px,3vw,32px)] py-[10px] text-[14px]">
+        <span className="text-muted-foreground">Your <span className="text-fg">pitch plan</span> is on: this month&apos;s white-label prospect reports arrive under Pitch plan.</span>
+        <Link href="/app/pitch" className={ctaClass("sm", "py-[7px] text-[14px]")}><span>Pitch plan</span><span aria-hidden>→</span></Link>
+      </div>
+    );
+  }
   return (
     <div role="note" className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-inset px-[clamp(16px,3vw,32px)] py-[10px] text-[14px]">
       {credits > 0 ? (

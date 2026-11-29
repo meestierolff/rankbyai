@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
 import { dataforseoPingbackEnv } from "@/lib/env";
+import { continueBatchOfScan } from "@/lib/prospects/batch";
 import { ingestMapsTask, pingbackSignature } from "@/lib/scans/engine";
 
 export const maxDuration = 60;
@@ -20,7 +21,11 @@ export async function GET(request: Request) {
   const given = Buffer.from(sp.get("s") ?? "");
   const expected = Buffer.from(pingbackSignature(tag));
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return new Response("forbidden", { status: 403 });
-  // DataForSEO drops the connection after 10 s: answer now, fetch the result afterwards.
-  after(() => ingestMapsTask(id, tag).catch(() => false));
+  // DataForSEO drops the connection after 10 s: answer now, fetch the result afterwards. A prospect
+  // report (or a pitch plan's) waiting on this grid then continues at once, not at the next poll or cron.
+  after(async () => {
+    const stored = await ingestMapsTask(id, tag).catch(() => false);
+    if (stored) await continueBatchOfScan(tag.split(":")[0], 40_000).catch(() => undefined);
+  });
   return new Response("ok");
 }

@@ -26,6 +26,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/app/maps-grid", label: "Maps Grid", prefix: true },
       { href: "/app/audit", label: "Local AI Audit", prefix: true },
       { href: "/app/prospects", label: "Prospects", prefix: true },
+      { href: "/app/pitch", label: "Pitch plan", prefix: true },
     ],
   },
   { label: "Developers", items: [{ href: "/app/developers", label: "API & MCP", prefix: true }] },

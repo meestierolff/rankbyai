@@ -477,9 +477,12 @@ async function geminiBeyondAllowance(scan: ScanRow): Promise<boolean> {
 
 const compactTop = (items: MapsItem[]) => items.slice(0, 20).map((i) => ({ rank: i.rank, name: i.name, cid: i.cid, place_id: i.placeId, domain: i.domain, rating: i.rating, reviews: i.reviews }));
 
-async function storeMapsPoint(scanId: string, idx: number, items: MapsItem[], who: BusinessIdentity, costUsd?: number, zoom: number = MAPS_BASE_ZOOM) {
+/** Store one point's answer. `onlyIfTask`: only while the point still waits on that queued task (a pingback and the polling loop can hold the same answer). */
+async function storeMapsPoint(scanId: string, idx: number, items: MapsItem[], who: BusinessIdentity, costUsd?: number, zoom: number = MAPS_BASE_ZOOM, onlyIfTask?: string) {
   const hit = findInMaps(items, who);
-  await dbAdmin().from("scan_points").update({ status: "done", rank: hit ? hit.rank : null, top: compactTop(items), error: null, zoom, ...(costUsd !== undefined ? { cost_usd: costUsd } : {}) }).eq("scan_id", scanId).eq("idx", idx);
+  let q = dbAdmin().from("scan_points").update({ status: "done", rank: hit ? hit.rank : null, top: compactTop(items), error: null, zoom, ...(costUsd !== undefined ? { cost_usd: costUsd } : {}) }).eq("scan_id", scanId).eq("idx", idx);
+  if (onlyIfTask) q = q.eq("status", "posted").eq("dfs_task_id", onlyIfTask);
+  await q;
 }
 
 /** What one queued Maps task returned: its businesses, or why it failed. "No Search Results" is a result: nothing in that view. */
@@ -498,35 +501,48 @@ async function roomForLookup(scan: ScanRow, usd: number): Promise<boolean> {
  * A queued Maps task came back. Store the point, or, when the view held fewer than MAPS_MIN_RESULTS
  * businesses (lib/scans/maps-zoom), queue the same point once more over a wider area. Returns the cost
  * of a task queued here (0 when none), so the caller can log house spend.
+ *
+ * A pingback and the polling loop can both hold the answer to the same task, and the loop's rows can
+ * be seconds old. Every write therefore applies only while the point still waits on `point.dfs_task_id`,
+ * so a stale caller can neither overwrite a wider answer nor queue a second wider task for it.
+ * Exported for tests.
  */
-async function settleQueuedPoint(
+export async function settleQueuedPoint(
   scan: ScanRow,
-  point: { idx: number; lat: number; lng: number; zoom: number | null; cost_usd: number | null },
+  point: { idx: number; lat: number; lng: number; zoom: number | null; cost_usd: number | null; dfs_task_id: string },
   outcome: TaskOutcome,
   ctx: { dfs: NonNullable<ProviderCredentials["dataforseo"]>; keyword: string; country: string | null; who: BusinessIdentity },
 ): Promise<number> {
   const admin = dbAdmin();
   if ("failed" in outcome) {
-    await admin.from("scan_points").update({ status: "failed", error: outcome.failed.slice(0, 300) }).eq("scan_id", scan.id).eq("idx", point.idx);
+    await admin.from("scan_points").update({ status: "failed", error: outcome.failed.slice(0, 300) }).eq("scan_id", scan.id).eq("idx", point.idx).eq("status", "posted").eq("dfs_task_id", point.dfs_task_id);
     return 0;
   }
   const zoom = point.zoom ?? MAPS_BASE_ZOOM;
   const wider = nextZoom(zoom, outcome.items.length);
   const price = DATAFORSEO_MAPS_PER_POINT[scan.mode];
-  if (wider != null && (await roomForLookup(scan, price))) {
+  if (wider != null && (await isStillWaiting(scan.id, point.idx, point.dfs_task_id)) && (await roomForLookup(scan, price))) {
     const tag = `${scan.id}:${point.idx}`;
     try {
       const [t] = await postMapsTasks(ctx.dfs, [{ keyword: ctx.keyword, lat: point.lat, lng: point.lng, zoom: wider, country: ctx.country, tag, pingbackUrl: pingbackUrl(tag) }], scan.mode as Exclude<MapsMode, "live">);
       if (t?.taskId) {
-        await admin.from("scan_points").update({ status: "posted", dfs_task_id: t.taskId, zoom: wider, cost_usd: Number(point.cost_usd ?? 0) + t.costUsd }).eq("scan_id", scan.id).eq("idx", point.idx);
+        // The task is paid for either way; it is attached only if no other caller settled the point meanwhile.
+        await admin.from("scan_points").update({ status: "posted", dfs_task_id: t.taskId, zoom: wider, cost_usd: Number(point.cost_usd ?? 0) + t.costUsd })
+          .eq("scan_id", scan.id).eq("idx", point.idx).eq("status", "posted").eq("dfs_task_id", point.dfs_task_id);
         return t.costUsd;
       }
     } catch {
       // Could not queue the wider view: keep what the closer one showed.
     }
   }
-  await storeMapsPoint(scan.id, point.idx, outcome.items, ctx.who, undefined, zoom);
+  await storeMapsPoint(scan.id, point.idx, outcome.items, ctx.who, undefined, zoom, point.dfs_task_id);
   return 0;
+}
+
+/** True while the point still waits on that queued task. */
+async function isStillWaiting(scanId: string, idx: number, taskId: string): Promise<boolean> {
+  const { data } = await dbAdmin().from("scan_points").select("idx").eq("scan_id", scanId).eq("idx", idx).eq("status", "posted").eq("dfs_task_id", taskId).maybeSingle();
+  return !!data;
 }
 
 /**
@@ -674,7 +690,7 @@ export async function ingestMapsTask(taskId: string, tag: string): Promise<boole
   const r = await getMapsTask(creds.dataforseo, taskId);
   if (!r.ready) return false;
   const keyword = scan.keyword ?? business.primary_category ?? business.name;
-  const queued = await settleQueuedPoint(scan, point, taskOutcome(r), { dfs: creds.dataforseo, keyword, country: business.country, who: identity(business) });
+  const queued = await settleQueuedPoint(scan, { ...point, dfs_task_id: taskId }, taskOutcome(r), { dfs: creds.dataforseo, keyword, country: business.country, who: identity(business) });
   if (queued && scan.funding !== "byok") await logHouseSpend(scan.funding as HouseFunding, scan.id, { dataforseo: queued }, { workspaceId: scan.workspace_id });
   await finalizeIfComplete(scan, business);
   return true;

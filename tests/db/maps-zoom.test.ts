@@ -13,6 +13,7 @@ const vendor = vi.hoisted(() => ({
   script: new Map<number, string>(),
   fallback: "full",
   calls: [] as { idx: number; zoom: number }[],
+  postedTasks: 0,
 }));
 vi.mock("@/lib/keys", async (orig) => ({ ...(await orig<object>()), resolveCredentials: async () => ({ dataforseo: { login: "test", password: "test" } }) }));
 vi.mock("@/lib/providers/dataforseo", async (orig) => {
@@ -38,8 +39,10 @@ vi.mock("@/lib/providers/dataforseo", async (orig) => {
       if (typeof a === "string") throw new ProviderError("dataforseo", "bad_request", a, 40102);
       return { items: a, costUsd: 0.002 };
     },
-    postMapsTasks: async (_c: unknown, specs: { lat: number; lng: number; zoom?: number; tag: string }[]) =>
-      specs.map((s) => ({ tag: s.tag, taskId: `${idxOf(s.lat, s.lng)}@${s.zoom ?? 15}@${Math.random().toString(36).slice(2, 8)}`, costUsd: 0.0012 })),
+    postMapsTasks: async (_c: unknown, specs: { lat: number; lng: number; zoom?: number; tag: string }[]) => {
+      vendor.postedTasks += specs.length;
+      return specs.map((s) => ({ tag: s.tag, taskId: `${idxOf(s.lat, s.lng)}@${s.zoom ?? 15}@${Math.random().toString(36).slice(2, 8)}`, costUsd: 0.0012 }));
+    },
     getMapsTask: async (_c: unknown, taskId: string) => {
       const [idx, zoom] = taskId.split("@").map(Number);
       const a = answer(idx, zoom);
@@ -48,7 +51,7 @@ vi.mock("@/lib/providers/dataforseo", async (orig) => {
   };
 });
 
-const { createScan, processScan, ingestMapsTask } = await import("@/lib/scans/engine");
+const { createScan, processScan, ingestMapsTask, settleQueuedPoint } = await import("@/lib/scans/engine");
 const { estimateScan } = await import("@/lib/cost-guard");
 
 let u: TestUser;
@@ -84,6 +87,7 @@ beforeEach(async () => {
   vendor.script = new Map(SCRIPT_3x3);
   vendor.fallback = "full";
   vendor.calls = [];
+  vendor.postedTasks = 0;
 });
 afterAll(async () => {
   await resetData();
@@ -140,6 +144,27 @@ describe("Maps zoom fallback", () => {
     expect(s.summary).toMatchObject({ points_widened: 3, points_empty: 1 });
     // 9 tasks posted at first, then 5 wider ones (2 + 1 + 2), all logged as house spend.
     expect(await spent(scanId)).toBeCloseTo(0.0012 * 14, 6);
+  });
+
+  it("a stale settle (the polling loop after a pingback) changes nothing and queues nothing", async () => {
+    const scanId = await newMapsScan(3, "priority");
+    await processScan(scanId, 1_000);
+    type Row = { idx: number; lat: number; lng: number; zoom: number | null; cost_usd: number | null; dfs_task_id: string };
+    const stale = await sql<Row>("select idx, lat, lng, zoom, cost_usd, dfs_task_id from public.scan_points where scan_id = $1 and idx in (0, 4) order by idx", [scanId]);
+    // The pingbacks arrive first: point 0 is queued again at 13z, point 4 is stored with its full list.
+    for (const p of stale) await ingestMapsTask(p.dfs_task_id, `${scanId}:${p.idx}`);
+    const before = await points(scanId);
+    const posted = vendor.postedTasks;
+    // Then the polling loop settles the same two answers from its old rows.
+    const [scan] = await sql<Record<string, unknown>>("select * from public.scans where id = $1", [scanId]);
+    const ctx = { dfs: { login: "test", password: "test" }, keyword: "dentist", country: "US", who: { name: "Northgate Family Dental", cid: "cid-target" } };
+    const thin = await settleQueuedPoint(scan as never, { ...stale[0], cost_usd: Number(stale[0].cost_usd) }, { items: [] }, ctx);
+    await settleQueuedPoint(scan as never, { ...stale[1], cost_usd: Number(stale[1].cost_usd) }, { items: [] }, ctx);
+    expect(thin).toBe(0);
+    expect(vendor.postedTasks).toBe(posted); // no second wider task
+    expect(await points(scanId)).toEqual(before); // point 0 still waits on its 13z task; point 4 keeps its 20 results
+    expect(before.find((x) => x.idx === 0)).toMatchObject({ status: "posted", zoom: 13 });
+    expect(before.find((x) => x.idx === 4)).toMatchObject({ status: "done", zoom: 15, n: 20 });
   });
 
   it("house cap: wider views stop at the scan's cost cap", async () => {

@@ -129,7 +129,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
   // scan_points and ai_samples have no workspace_id column, so they stay signed-in reads under
   // row-level security that throw on failure (components/app/reads). Both scan ids come from the
   // workspace-filtered read above.
-  const pointRows = await userRead("Grid points", (db) => db.from("scan_points").select("scan_id, idx, row, col, rank, status").in("scan_id", [before.id, after.id]).order("idx"));
+  const pointRows = await userRead("Grid points", (db) => db.from("scan_points").select("scan_id, idx, row, col, rank, status, zoom").in("scan_id", [before.id, after.id]).order("idx"));
   const pts = (pointRows ?? []) as { scan_id: string; idx: number; row: number; col: number; rank: number | null; status: string }[];
   const where = (idx: number) => {
     const p = pts.find((x) => x.scan_id === after.id && x.idx === idx);
@@ -234,7 +234,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
             {c.samePoints ? (
               <>
                 <DotGrid n={after.grid_size} cells={c.points.map((p) => deltaCell(String(p.idx), p.delta, where(p.idx)))} fontPx={after.grid_size >= 9 ? 8 : 10} gapPx={4} />
-                <p className="mt-3 mb-0 text-[13px] text-dim">▲ = positions gained, ▼ = positions lost. Not in the top 20 counts as 21.</p>
+                <p className="mt-3 mb-0 text-[13px] text-dim">▲ = positions gained, ▼ = positions lost. Not in the top 20 counts as 21.{c.differentView ? ` ${c.differentView} ${c.differentView === 1 ? "point was" : "points were"} searched over a wider area in one scan only (Google showed too few businesses close by), so ${c.differentView === 1 ? "it is" : "they are"} not compared one to one.` : ""}</p>
               </>
             ) : <p className="m-0 text-[14px] text-muted-foreground">These scans used different grids (size, centre or radius), so points cannot be matched one to one. The metrics above still compare.</p>}
           </Panel>

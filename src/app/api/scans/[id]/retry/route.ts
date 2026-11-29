@@ -19,7 +19,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     if (scan.funding !== "byok") return err(409, "not_retryable", "Included-scan checks cannot be retried. Unused credits were refunded; run it again.");
 
     if (scan.kind === "ai") await admin.from("ai_samples").update({ status: "pending", error: null }).eq("scan_id", scan.id).in("status", ["failed", "skipped"]);
-    else await admin.from("scan_points").update({ status: "pending", error: null, dfs_task_id: null }).eq("scan_id", scan.id).eq("status", "failed");
+    else await admin.from("scan_points").update({ status: "pending", error: null, dfs_task_id: null, zoom: null }).eq("scan_id", scan.id).eq("status", "failed");
     // Only a finished scan can be reopened (guards against double clicks racing each other).
     const { data: reopened } = await admin.from("scans").update({ status: "queued", error: null, finished_at: null, lease_until: null }).eq("id", scan.id).in("status", ["partial", "failed"]).select("id").maybeSingle();
     if (!reopened) return err(409, "already_running", "This scan is already running again.");

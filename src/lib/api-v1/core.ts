@@ -274,7 +274,7 @@ export async function getScanPoints(c: ApiCaller, id: string): Promise<ApiResult
   const { data: scan } = await db.from("scans").select("id, kind, grid_size, status").eq("id", id).eq("workspace_id", c.workspaceId).maybeSingle();
   if (!scan) return badId("scan");
   const [{ data: points }, { data: samples }] = await Promise.all([
-    db.from("scan_points").select("idx, row, col, lat, lng, label, rank, top, status, error").eq("scan_id", id).order("idx"),
+    db.from("scan_points").select("idx, row, col, lat, lng, label, rank, top, status, error, zoom").eq("scan_id", id).order("idx"),
     scan.kind === "ai"
       ? db.from("ai_samples").select("point_idx, engine, prompt, answer_text, mentioned, mention_position, named_businesses, sources, status, error").eq("scan_id", id).order("point_idx")
       : Promise.resolve({ data: [] as unknown[] }),
@@ -298,7 +298,7 @@ export async function compareScans(c: ApiCaller, q: { a?: unknown; b?: unknown }
     const cmp = compareAi(all.filter((s) => s.scan_id === a.id), all.filter((s) => s.scan_id === b.id), a.grid_size, b.grid_size, samePlace(a, b));
     return ok({ kind: "ai", a: a.id, b: b.id, headline: compareHeadline("ai", cmp), comparison: cmp as unknown as Record<string, unknown> });
   }
-  const { data } = await db.from("scan_points").select("scan_id, idx, row, col, rank, status").in("scan_id", [a.id, b.id]).order("idx");
+  const { data } = await db.from("scan_points").select("scan_id, idx, row, col, rank, status, zoom").in("scan_id", [a.id, b.id]).order("idx");
   const all = (data ?? []) as (MapsComparePoint & { scan_id: string })[];
   const cmp = compareMaps(all.filter((s) => s.scan_id === a.id), all.filter((s) => s.scan_id === b.id), samePlace(a, b));
   return ok({ kind: "maps", a: a.id, b: b.id, headline: compareHeadline("maps", cmp), comparison: cmp as unknown as Record<string, unknown> });

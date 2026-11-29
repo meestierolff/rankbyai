@@ -7,6 +7,7 @@ import { DotGrid, EngineDots, aiCellColors, dotGridScale, mapsCellColors, pointN
 import { Segmented } from "@/components/brand/segmented";
 import { track } from "@/lib/analytics";
 import { ENGINE_LABEL, type Engine } from "@/lib/pricing-constants";
+import { wasWidened } from "@/lib/scans/maps-zoom";
 import { skippedLine } from "@/lib/scans/skip";
 import { cn } from "@/lib/utils";
 import { markerSizeFor, type MapPoint } from "./grid-map";
@@ -25,7 +26,7 @@ export interface ScanData {
     est_cost_usd: number | null; actual_cost_usd: number | null; credits_used: number; error: string | null; created_at: string; finished_at: string | null;
     summary: Record<string, unknown> & { mock?: boolean };
   };
-  points: { idx: number; row: number; col: number; lat: number; lng: number; label: string | null; rank: number | null; status: string; error: string | null; top: { rank: number; name: string; cid?: string | null; rating?: number | null; reviews?: number | null }[] | null }[];
+  points: { idx: number; row: number; col: number; lat: number; lng: number; label: string | null; rank: number | null; status: string; error: string | null; top: { rank: number; name: string; cid?: string | null; rating?: number | null; reviews?: number | null }[] | null; zoom?: number | null }[];
   samples: {
     point_idx: number; engine: Engine; engine_variant: string | null; prompt: string; answer_text: string | null; mentioned: boolean | null; mention_position: number | null;
     named_businesses: { name: string; position: number; you?: boolean }[]; sources: { url: string; title: string }[]; cost_usd: number | null; status: string; error: string | null;
@@ -422,7 +423,7 @@ function MapsResult({ data, businessName, view, setView, sel, setSel }: ViewProp
           ) : !selPoint?.top ? (
             <p className="m-0 text-[14px] text-muted-foreground">{selPoint?.status === "failed" ? (selPoint.error ?? "This lookup failed.") : "Waiting for results at this point."}</p>
           ) : selPoint.top.length === 0 ? (
-            <p className="m-0 text-[14px] text-muted-foreground">Google Maps returned no results here.</p>
+            <p className="m-0 text-[14px] text-muted-foreground">{wasWidened(selPoint.zoom) ? "Google Maps showed no business for this search here, even over a wider area." : "Google Maps returned no results here."}</p>
           ) : (
             <ol className="m-0 flex max-h-[520px] list-none flex-col overflow-y-auto p-0">
               {selPoint.top.map((t) => {
@@ -439,6 +440,9 @@ function MapsResult({ data, businessName, view, setView, sel, setSel }: ViewProp
               })}
             </ol>
           )}
+          {selPoint && selPoint.status === "done" && wasWidened(selPoint.zoom) && (selPoint.top?.length ?? 0) > 0 ? (
+            <p className="m-0 text-[13px] text-dim">Google showed fewer than 3 businesses in the close view here, so this point was searched over a wider area, as the Maps app does when it finds little nearby.</p>
+          ) : null}
         </section>
       </div>
 

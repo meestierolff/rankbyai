@@ -403,7 +403,7 @@ export function ScanForm({
             <p className="m-0 text-[13px] leading-normal text-dim">
               {funding === "credits"
                 ? "Paid from your included scans. The API cost is ours."
-                : `Estimate from ${estimate.basis}. ${estimate.highUsd > estimate.totalUsd + 0.0005 ? `Up to ${money(estimate.highUsd)} if your Gemini key is past its free monthly grounding allowance. ` : ""}Your vendors bill you; the actual cost is shown after the scan.`}
+                : `Estimate from ${estimate.basis}. ${estimate.highUsd > estimate.totalUsd + 0.0005 ? (kind === "maps" ? `Up to ${money(estimate.highUsd)} if every point needs a wider view (where Google shows fewer than 3 businesses close by, a point is asked again over a wider area). ` : `Up to ${money(estimate.highUsd)} if your Gemini key is past its free monthly grounding allowance. `) : ""}Your vendors bill you; the actual cost is shown after the scan.`}
             </p>
           </>
         ) : (

@@ -253,6 +253,7 @@ export function ReportBody({ view, pdfHref, siteUrl, nextSteps, reportPath }: { 
             {maps ? (
               <MethodItem term="Google Maps">
                 {maps.single ? `At ${atPlace(maps.centredOnBusiness)}` : `At ${maps.pointsDone} ${maps.pointsDone === 1 ? "point" : "points"} of a ${maps.n}×${maps.n} grid${maps.radiusMiles ? ` within ${fmtMiles(maps.radiusMiles)} of ${aroundPlace(maps.centredOnBusiness)}` : ""}`}, on {fmtDay(maps.date)}: the local results for “{maps.keyword}”, via DataForSEO. A business outside the top 20 counts as not ranked.
+                {maps.pointsWidened ? ` Where Google showed fewer than 3 businesses close to a point (${maps.pointsWidened} of ${maps.pointsDone}), that point was searched over a wider area, as the Maps app does when it finds little nearby.` : ""}
               </MethodItem>
             ) : null}
             {audit ? <MethodItem term="Local AI Audit">On {fmtDay(audit.date)}: checks of the business&apos;s Google profile and website, scored out of 100.</MethodItem> : null}

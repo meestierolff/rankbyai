@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { after } from "next/server";
 import { LocalTime } from "@/components/app/local-time";
-import { AdminPitchForm, NamedReportForm, PitchSetupForm } from "@/components/app/pitch-client";
+import { AdminPitchForm, CancelPlanButton, NamedReportForm, PitchSetupForm, SubscribeButtons } from "@/components/app/pitch-client";
 import { PitchPanel } from "@/components/app/pitch-panel";
-import { PageHeader, Panel, StatTile, StatusChip } from "@/components/app/ui";
+import { Note, PageHeader, Panel, StatTile, StatusChip } from "@/components/app/ui";
 import { requireSession } from "@/lib/auth";
+import { pitchPlanOpen } from "@/lib/availability";
 import { dbAdmin } from "@/lib/db/clients";
 import { chainPitchRun, getPitchPlan, monthView, periodSlots, planIsIdle, runPitchPlan, setupComplete, type PitchSlotRow } from "@/lib/pitch/deliver";
 import { PITCH_TIERS } from "@/lib/pitch/rules";
@@ -27,7 +28,8 @@ export default async function Page() {
   // The plan and its slots are read for the session's own workspace only.
   const plan = await getPitchPlan(ctx.workspace.id);
 
-  if (!plan || plan.status !== "active") {
+  if (!plan || plan.status === "canceled") {
+    const forSale = pitchPlanOpen();
     return (
       <>
         <PageHeader title="Pitch plan" description="Ready-to-send prospect reports every month, under your agency's brand." />
@@ -39,7 +41,11 @@ export default async function Page() {
               <li>Each report is white-label, covers the business&apos;s service area, leads with the gap, and comes with a short teaser email and image to send. We never contact anyone: you send it.</li>
               <li>Swap any report for a business you name yourself. Unused reports roll over one month.</li>
             </ul>
-            <p className="mt-4 mb-0 text-[15px] text-fg">{Object.values(PITCH_TIERS).map((t) => `${t.label}: ${t.reports} reports a month for $${t.priceUsd}`).join(" · ")}. The plan is being switched on agency by agency: write to <a href={`mailto:${SUPPORT_EMAIL}`} className="text-fg underline underline-offset-[3px]">{SUPPORT_EMAIL}</a> to join.</p>
+            {forSale ? (
+              <div className="mt-5"><SubscribeButtons tiers={(Object.keys(PITCH_TIERS) as (keyof typeof PITCH_TIERS)[]).map((key) => ({ key, ...PITCH_TIERS[key] }))} /></div>
+            ) : (
+              <p className="mt-4 mb-0 text-[15px] text-fg">{Object.values(PITCH_TIERS).map((t) => `${t.label}: ${t.reports} reports a month for $${t.priceUsd}`).join(" · ")}. The plan is being switched on agency by agency: write to <a href={`mailto:${SUPPORT_EMAIL}`} className="text-fg underline underline-offset-[3px]">{SUPPORT_EMAIL}</a> to join.</p>
+            )}
           </Panel>
           {ctx.isAdmin ? <Panel title="Operator: switch a plan on"><AdminPitchForm /></Panel> : null}
         </div>
@@ -51,7 +57,7 @@ export default async function Page() {
   const month = monthView(plan, slots);
   const ready = setupComplete(plan);
   // Keep the month moving while the agency looks at it (one run at a time holds the plan).
-  if (ready && planIsIdle(plan)) {
+  if (ready && plan.status === "active" && planIsIdle(plan)) {
     const workspaceId = ctx.workspace.id;
     after(async () => {
       const r = await runPitchPlan(workspaceId, 200_000).catch(() => null);
@@ -63,11 +69,21 @@ export default async function Page() {
   const businessOf = new Map(((batches ?? []) as { id: string; rows: BatchRow[] }[]).map((b) => [b.id, b.rows?.[0]?.business_id ?? null]));
   const shown = [...slots].reverse();
   const owner = ctx.role === "owner";
+  const until = new Date(plan.period_end).toISOString().slice(0, 10);
 
   return (
     <>
-      <PageHeader title="Pitch plan" description={`${PITCH_TIERS[plan.tier].label}: ${plan.reports_per_month} white-label prospect reports a month. This month runs to ${new Date(plan.period_end).toISOString().slice(0, 10)}.`} />
+      <PageHeader title="Pitch plan" description={`${PITCH_TIERS[plan.tier].label}: ${plan.reports_per_month} white-label prospect reports a month. This month runs to ${until}${plan.source === "stripe" ? (plan.cancel_at_period_end ? ", when the plan ends (cancelled)." : ", then renews.") : "."}`} />
       <div className="flex flex-col gap-6">
+        {plan.status === "past_due" ? (
+          <Note tone="warn">The last payment did not go through. New reports pause until Stripe collects it; the reports you have keep working. Update your card from the link in Stripe&apos;s email, or write to {SUPPORT_EMAIL}.</Note>
+        ) : null}
+        {plan.source === "stripe" && owner ? (
+          <Panel title="Subscription">
+            <p className="mt-0 mb-3 text-[14px] text-muted-foreground">{plan.cancel_at_period_end ? `Cancelled: the plan stays on until ${until} and is not charged again.` : `Billed monthly through Stripe. The next month starts on ${until}.`}</p>
+            <CancelPlanButton cancelling={!!plan.cancel_at_period_end} />
+          </Panel>
+        ) : null}
         <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-4">
           <StatTile label="Ready this month" value={month.delivered} hint={`of ${month.reportsPerMonth + month.rollover}${month.rollover ? ` (${month.rollover} rolled over)` : ""}`} tone={month.delivered ? "good" : undefined} />
           <StatTile label="Being prepared" value={month.inProgress} hint={`up to ${month.perDay} new a day`} />
@@ -81,7 +97,7 @@ export default async function Page() {
         {ready ? (
           <Panel title="Name a business yourself">
             <p className="mt-0 mb-4 text-[14px] text-muted-foreground">Uses one of this month&apos;s reports for a business you choose, without the screen.</p>
-            <NamedReportForm niches={plan.niches} disabled={!owner || month.open <= 0} />
+            <NamedReportForm niches={plan.niches} disabled={!owner || month.open <= 0 || plan.status !== "active"} />
           </Panel>
         ) : null}
 

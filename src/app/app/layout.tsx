@@ -21,7 +21,7 @@ async function Authed({ children }: { children: React.ReactNode }) {
   const lifetime = ctx.workspace.plan === "lifetime";
   const credits = lifetime ? 0 : await getCreditBalance(ctx.workspace.id).catch(() => 0);
   const pitch = lifetime ? null : await getPitchPlan(ctx.workspace.id).catch(() => null);
-  const pitchPlan = pitch?.status === "active";
+  const pitchPlan = pitch?.status === "active" || pitch?.status === "past_due";
   return (
     // The early-access note is for people who have not bought yet; a lifetime workspace never sees it in the app.
     <AppShell ctx={ctx} banner={lifetime ? null : <>{ctx.workspace.plan === "locked" ? <LockedBanner credits={credits} pitchPlan={pitchPlan} /> : null}{pitchPlan ? null : <EarlyAccessBanner />}</>}>

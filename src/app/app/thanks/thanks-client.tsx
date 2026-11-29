@@ -7,7 +7,7 @@ import { reportConversion } from "@/lib/conversions";
 
 interface Order { id: string; product_key: string; ladder_seat: number | null; amount_cents: number; tax_cents: number; currency: string }
 
-const ITEM_NAME: Record<string, string> = { lifetime: "RankbyAI lifetime access", pack_25: "RankbyAI 25 scan credits", pack_100: "RankbyAI 100 scan credits" };
+const ITEM_NAME: Record<string, string> = { lifetime: "RankbyAI lifetime access", pack_25: "RankbyAI 25 scan credits", pack_100: "RankbyAI 100 scan credits", pitch_10: "RankbyAI Pitch 10 (monthly)", pitch_30: "RankbyAI Pitch 30 (monthly)" };
 
 /** Polls until the Stripe webhook has written the order. Access is granted by the webhook only. */
 export function ThanksClient() {
@@ -33,7 +33,7 @@ export function ThanksClient() {
         if (json.ready && json.order) {
           const o = json.order;
           setOrder(o);
-          if (o.product_key !== "lifetime") {
+          if (o.product_key === "pack_25" || o.product_key === "pack_100") {
             const fg = await fetch("/api/first-grid", { method: "POST", cache: "no-store" })
               .then((r) => (r.ok ? (r.json() as Promise<{ business_id?: string; business?: string }>) : null))
               .catch(() => null);
@@ -69,6 +69,16 @@ export function ThanksClient() {
           A 5×5 AI grid on ChatGPT, Perplexity and Gemini and a 7×7 Google Maps grid, on the area of your free check. It uses 4 of your credits and takes a few minutes. No API keys needed.
         </p>
         <a href={`/app/businesses/${grid.businessId}`} className={ctaClass("md")}><span>Watch the results come in</span><span aria-hidden>→</span></a>
+      </div>
+    );
+  }
+  if (order && (order.product_key === "pitch_10" || order.product_key === "pitch_30")) {
+    return (
+      <div className="mx-auto flex max-w-[560px] flex-col items-start gap-5 pt-10">
+        <span className="font-mono text-[13px] text-g1">Payment confirmed</span>
+        <h1 className="m-0 text-[40px] leading-[1.05] font-semibold tracking-[-0.04em]">Your pitch plan is on.</h1>
+        <p className="m-0 text-[16px] leading-normal text-muted-foreground">Finish the setup once: the services your clients offer, your city and your brand. The first reports arrive within a day, a few a day after that. A receipt is on its way by email.</p>
+        <a href="/app/pitch" className={ctaClass("md")}><span>Finish the setup</span><span aria-hidden>→</span></a>
       </div>
     );
   }

@@ -56,8 +56,17 @@ Use the dedicated RankbyAI Stripe account. One script does the whole setup and i
 | Products | Write | Setup only: creating the lifetime product and the two packs |
 | Prices | Write | Setup only: the two pack prices |
 | Webhook Endpoints | Write | Setup only: creating the endpoint and capturing its signing secret |
+| Subscriptions | Write | Pitch plan: reading a subscription's billing period (webhook and daily cron), and the Cancel button (cancel at period end) |
 
-After setup the last three can be set back to None. If a permission is missing, Stripe's refusal names it and the script prints that message, so add that one and run the script again.
+After setup, Products, Prices and Webhook Endpoints can be set back to None. Subscriptions stays: without read access a pitch plan's renewal is only seen through `invoice.paid`, and without write access the Cancel button tells the agency to write to us.
+
+**The pitch plan (monthly).** It stays off until `PITCH_PLAN_FOR_SALE=1` is set, and it also needs `STRIPE_PRICE_PITCH_10` and `STRIPE_PRICE_PITCH_30` (the setup script creates both monthly prices on one "RankbyAI pitch plan" product) and the house keys packs need. Before switching it on:
+
+1. The webhook endpoint must also listen for `invoice.paid`, `customer.subscription.updated` and `customer.subscription.deleted` (Stripe dashboard → Developers → Webhooks → the RankbyAI endpoint → Listen to events). A new endpoint gets them from the script; an existing one is not changed by it, and the script names the missing events.
+2. The key needs Subscriptions: Write (above).
+3. The terms section "5a. The pitch plan" appears on /terms only once the plan is on sale; read it first.
+
+Renewals: the plan moves to its next month when Stripe confirms the payment (`invoice.paid`, or the daily cron reading the subscription). Until then no new report opens, so a month is never delivered without a payment behind it. If a permission is missing, Stripe's refusal names it and the script prints that message, so add that one and run the script again.
 
 **Proving the payment path.** `tests/live/stripe-live.test.ts` makes a real test-mode payment, has Stripe deliver the signed events to the running app, delivers one of them twice, and refunds it. Run it after any change to checkout or the webhook (instructions at the top of the file).
 

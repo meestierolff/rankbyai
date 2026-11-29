@@ -15,7 +15,7 @@ import { BuyLifetimeButton, BuyPackButton, RefundButton } from "./billing-client
 
 export const metadata: Metadata = { title: "Billing" };
 
-const PRODUCT_LABEL = { lifetime: "Lifetime access", pack_25: "Pack 25 (25 credits)", pack_100: "Pack 100 (100 credits)" } as const;
+const PRODUCT_LABEL = { lifetime: "Lifetime access", pack_25: "Pack 25 (25 credits)", pack_100: "Pack 100 (100 credits)", pitch_10: "Pitch plan, 10 reports (first month)", pitch_30: "Pitch plan, 30 reports (first month)" } as const;
 
 export default async function BillingPage() {
   const ctx = await requireSession("/app/billing");

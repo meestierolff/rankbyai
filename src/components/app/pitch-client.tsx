@@ -128,6 +128,65 @@ export function NamedReportForm({ niches, disabled }: { niches: string[]; disabl
   );
 }
 
+/** Subscribe: opens Stripe's checkout for the chosen tier (monthly, cancel any time). */
+export function SubscribeButtons({ tiers }: { tiers: { key: "pitch_10" | "pitch_30"; label: string; reports: number; priceUsd: number }[] }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap gap-3">
+        {tiers.map((t) => (
+          <button
+            key={t.key} type="button" disabled={!!busy}
+            onClick={async () => {
+              setBusy(t.key);
+              setProblem(null);
+              const res = await send("/api/checkout", { product_key: t.key });
+              const body = (await res.json().catch(() => ({}))) as { url?: string; message?: string };
+              if (res.ok && body.url) return void (window.location.href = body.url);
+              setBusy(null);
+              setProblem(body.message ?? "The payment page could not be opened. You were not charged.");
+            }}
+            className={ctaClass("sm", "cursor-pointer border-0")}
+          >
+            <span>{busy === t.key ? "Opening…" : `${t.label}: ${t.reports} reports, $${t.priceUsd}/month`}</span>
+          </button>
+        ))}
+      </div>
+      {problem ? <p role="alert" className="m-0 text-[14px] text-danger">{problem}</p> : null}
+      <span className="text-[13px] text-dim">Billed monthly through Stripe. Cancel any time: the plan stays on until the end of the month you paid for.</span>
+    </div>
+  );
+}
+
+/** Cancel at the end of the paid month, or take the cancellation back. */
+export function CancelPlanButton({ cancelling }: { cancelling: boolean }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  return (
+    <div className="flex flex-col gap-2">
+      <button
+        type="button" disabled={busy}
+        onClick={async () => {
+          if (!cancelling && !window.confirm("Cancel the pitch plan? It stays on until the end of this month, then stops. You will not be charged again.")) return;
+          setBusy(true);
+          setNote(null);
+          const res = await send("/api/pitch/cancel", { resume: cancelling });
+          setBusy(false);
+          const body = (await res.json().catch(() => ({}))) as { message?: string };
+          setNote({ ok: res.ok, text: body.message ?? (res.ok ? "Done." : "That did not work.") });
+          if (res.ok) router.refresh();
+        }}
+        className="w-fit cursor-pointer rounded-lg border border-border bg-transparent px-3 py-2 text-[14px] text-fg"
+      >
+        {busy ? "One moment…" : cancelling ? "Keep my plan" : "Cancel plan"}
+      </button>
+      {note ? <p role={note.ok ? "status" : "alert"} className={`m-0 text-[14px] ${note.ok ? "text-g1" : "text-danger"}`}>{note.text}</p> : null}
+    </div>
+  );
+}
+
 /** Operator only (/admin): switch a plan on for an agency's account, or end it. */
 export function AdminPitchForm() {
   const [email, setEmail] = useState("");

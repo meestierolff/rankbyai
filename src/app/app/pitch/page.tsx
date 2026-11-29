@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { after } from "next/server";
 import { LocalTime } from "@/components/app/local-time";
-import { AdminPitchForm, CancelPlanButton, NamedReportForm, PitchSetupForm, SubscribeButtons } from "@/components/app/pitch-client";
+import { AdminPitchForm, CancelPlanButton, NamedReportForm, PitchSetupForm, SubscribeButtons, TeaserToggle } from "@/components/app/pitch-client";
 import { PitchPanel } from "@/components/app/pitch-panel";
 import { Note, PageHeader, Panel, StatTile, StatusChip } from "@/components/app/ui";
 import { requireSession } from "@/lib/auth";
@@ -22,6 +22,44 @@ const STATUS: Record<PitchSlotRow["status"], { tone: "good" | "warn" | "bad" | "
   unfilled: { tone: "idle", label: "not filled" },
   failed: { tone: "bad", label: "did not complete" },
 };
+
+/**
+ * Reports delivered before this month (or all of them once the plan has ended): the links keep working
+ * and keep the agency's brand, so the list and the teasers stay here too.
+ */
+type EarlierRow = Pick<PitchSlotRow, "id" | "business" | "named" | "niche" | "gap" | "report_slug" | "batch_id" | "delivered_at" | "created_at">;
+
+async function loadEarlier(workspaceId: string, before: string | null): Promise<{ rows: EarlierRow[]; businessOf: Map<string, string | null>; before: string | null }> {
+  let q = dbAdmin().from("pitch_slots").select("id, business, named, niche, gap, report_slug, batch_id, delivered_at, created_at").eq("workspace_id", workspaceId).eq("status", "delivered").order("delivered_at", { ascending: false }).limit(60);
+  if (before) q = q.lt("period_start", before);
+  const { data } = await q;
+  const rows = (data ?? []) as EarlierRow[];
+  const ids = rows.map((r) => r.batch_id).filter((x): x is string => !!x);
+  const { data: batches } = ids.length ? await dbAdmin().from("prospect_batches").select("id, rows").eq("workspace_id", workspaceId).in("id", ids) : { data: [] };
+  const businessOf = new Map(((batches ?? []) as { id: string; rows: BatchRow[] }[]).map((b) => [b.id, b.rows?.[0]?.business_id ?? null]));
+  return { rows, businessOf, before };
+}
+
+function EarlierReports({ rows, businessOf, before }: { rows: EarlierRow[]; businessOf: Map<string, string | null>; before: string | null }) {
+  if (!rows.length) return null;
+  return (
+    <Panel title={before ? `Earlier reports (${rows.length})` : `Your reports (${rows.length})`}>
+      <ul className="m-0 flex list-none flex-col gap-3 p-0">
+        {rows.map((s) => {
+          const businessId = s.batch_id ? businessOf.get(s.batch_id) : null;
+          return (
+            <li key={s.id} className="flex flex-col gap-2 rounded-xl border border-border bg-inset p-4">
+              <span className="text-[15px] font-semibold">{s.business?.name ?? s.named?.name ?? s.niche}</span>
+              {s.gap?.verdict ? <span className="text-[14px] text-muted-foreground">{s.gap.verdict.summary}</span> : null}
+              <span className="text-[14px]"><a href={`/r/${s.report_slug}`} target="_blank" rel="noreferrer" className="text-fg underline underline-offset-[3px]">Open the report</a> · ready <LocalTime iso={s.delivered_at ?? s.created_at} mode="date" /></span>
+              {s.batch_id && businessId ? <TeaserToggle batchId={s.batch_id} businessId={businessId} /> : null}
+            </li>
+          );
+        })}
+      </ul>
+    </Panel>
+  );
+}
 
 export default async function Page() {
   const ctx = await requireSession("/app/pitch");
@@ -47,6 +85,7 @@ export default async function Page() {
               <p className="mt-4 mb-0 text-[15px] text-fg">{Object.values(PITCH_TIERS).map((t) => `${t.label}: ${t.reports} reports a month for $${t.priceUsd}`).join(" · ")}. The plan is being switched on agency by agency: write to <a href={`mailto:${SUPPORT_EMAIL}`} className="text-fg underline underline-offset-[3px]">{SUPPORT_EMAIL}</a> to join.</p>
             )}
           </Panel>
+          <EarlierReports {...(await loadEarlier(ctx.workspace.id, null))} />
           {ctx.isAdmin ? <Panel title="Operator: switch a plan on"><AdminPitchForm /></Panel> : null}
         </div>
       </>
@@ -70,6 +109,7 @@ export default async function Page() {
   const shown = [...slots].reverse();
   const owner = ctx.role === "owner";
   const until = new Date(plan.period_end).toISOString().slice(0, 10);
+  const earlier = await loadEarlier(ctx.workspace.id, plan.period_start);
 
   return (
     <>
@@ -131,6 +171,7 @@ export default async function Page() {
           )}
           <p className="mt-4 mb-0 text-[13px] text-dim">RankbyAI never contacts a business: copy the teaser into your own email. When no business with a visible gap turns up for a report, it stays open for later in the month.</p>
         </Panel>
+        <EarlierReports {...earlier} />
       </div>
     </>
   );

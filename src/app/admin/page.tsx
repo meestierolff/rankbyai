@@ -39,6 +39,22 @@ async function Admin() {
     admin.from("free_checks").select("id", { count: "exact", head: true }).eq("status", "queued_tomorrow"),
     admin.from("funnel_daily").select("*").gte("day", funnelSince).order("day", { ascending: false }).limit(400),
   ]);
+  // A pitch subscription paid for a workspace that already runs on another one (lib/stripe-webhook):
+  // nothing delivers for it, so it is listed here to cancel and refund in Stripe.
+  const [{ data: pitchOrders }, { data: pitchPlans }] = await Promise.all([
+    admin.from("orders").select("id, workspace_id, email, product_key, stripe_subscription_id, created_at").in("product_key", ["pitch_10", "pitch_30"]).not("stripe_subscription_id", "is", null).limit(500),
+    admin.from("pitch_plans").select("workspace_id, stripe_subscription_id"),
+  ]);
+  const planSub = new Map(((pitchPlans ?? []) as { workspace_id: string; stripe_subscription_id: string | null }[]).map((p) => [p.workspace_id, p.stripe_subscription_id]));
+  const subOrders = (pitchOrders ?? []) as { id: string; workspace_id: string; email: string | null; product_key: string; stripe_subscription_id: string; created_at: string }[];
+  // Paid after the subscription the plan runs on (an earlier, ended subscription is not an orphan).
+  const orphans = subOrders.filter((o) => {
+    const current = planSub.get(o.workspace_id);
+    if (!current) return true;
+    if (o.stripe_subscription_id === current) return false;
+    const currentOrder = subOrders.find((x) => x.workspace_id === o.workspace_id && x.stripe_subscription_id === current);
+    return !currentOrder || o.created_at > currentOrder.created_at;
+  });
   const funnel = (funnelRows ?? []) as FunnelRow[];
   const spend = (spendRows ?? []) as { funding: string; provider: string; usd: number }[];
   const total = (f: string) => spend.filter((r) => r.funding === f).reduce((s, r) => s + Number(r.usd), 0);
@@ -108,6 +124,15 @@ async function Admin() {
         </p>
         <AdminPitchForm />
       </Panel>
+
+      {orphans.length ? (
+        <Panel title="Pitch subscriptions not tied to a plan" className="mt-6">
+          <p className="mt-0 mb-3 text-[14px] text-muted-foreground">Paid for a workspace that already runs on another subscription. Nothing is delivered for these: cancel and refund each one in the Stripe dashboard.</p>
+          <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[14px]">
+            {orphans.map((o) => <li key={o.id}><span className="font-mono">{o.stripe_subscription_id}</span> · {o.product_key} · {o.email ?? "no email"} · {o.created_at.slice(0, 10)}</li>)}
+          </ul>
+        </Panel>
+      ) : null}
 
       <Panel title="Orders" className="mt-6">
         {list.length === 0 ? <p className="m-0 text-[15px] text-muted-foreground">No orders yet.</p> : (

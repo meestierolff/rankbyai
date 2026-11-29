@@ -2,7 +2,7 @@ import { z } from "zod";
 import { err, json, withSession } from "@/lib/api";
 import { SUPPORT_EMAIL } from "@/lib/copy";
 import { dbAdmin } from "@/lib/db/clients";
-import { getPitchPlan } from "@/lib/pitch/deliver";
+import { setCancelAtPeriodEnd } from "@/lib/pitch/subscription";
 import { getStripe } from "@/lib/stripe";
 
 const Body = z.object({ resume: z.boolean().optional() });
@@ -18,16 +18,15 @@ export async function POST(request: Request) {
     if (ctx.role !== "owner") return err(403, "forbidden", "Only the workspace owner can cancel the plan.");
     const parsed = Body.safeParse((await request.json().catch(() => ({}))) ?? {});
     if (!parsed.success) return err(400, "invalid_body", "Unknown request.");
-    const resume = parsed.data.resume === true;
-    const plan = await getPitchPlan(ctx.workspace.id);
-    if (!plan || plan.source !== "stripe" || !plan.stripe_subscription_id || plan.status === "canceled") return err(404, "no_subscription", "This workspace has no pitch plan subscription to change.");
-    try {
-      await getStripe().subscriptions.update(plan.stripe_subscription_id, { cancel_at_period_end: !resume }, { idempotencyKey: `pitch-cancel:${plan.stripe_subscription_id}:${resume ? "resume" : "cancel"}:${plan.period_start}` });
-    } catch {
-      return err(502, "stripe_error", `The plan could not be changed here. Write to ${SUPPORT_EMAIL} and we will do it the same day. Nothing was changed.`);
-    }
-    await dbAdmin().from("pitch_plans").update({ cancel_at_period_end: !resume, updated_at: new Date().toISOString() }).eq("workspace_id", ctx.workspace.id);
-    const until = new Date(plan.period_end).toISOString().slice(0, 10);
-    return json({ ok: true, cancel_at_period_end: !resume, message: resume ? "Your plan continues; it renews as usual." : `Cancelled. Your plan stays on until ${until}; you will not be charged again.` });
+    const cancel = parsed.data.resume !== true;
+    const r = await setCancelAtPeriodEnd(dbAdmin(), getStripe().subscriptions, ctx.workspace.id, cancel);
+    if (!r.ok && r.error === "no_subscription") return err(404, "no_subscription", "This workspace has no pitch plan subscription to change.");
+    if (!r.ok) return err(502, "stripe_error", `The plan could not be changed here. Write to ${SUPPORT_EMAIL} and we will do it the same day. Nothing was changed.`);
+    const until = new Date(r.periodEnd).toISOString().slice(0, 10);
+    return json({
+      ok: true,
+      cancel_at_period_end: r.cancelAtPeriodEnd,
+      message: r.cancelAtPeriodEnd ? `Cancelled. Your plan stays on until ${until}; you will not be charged again.` : "Your plan continues; it renews as usual.",
+    });
   });
 }

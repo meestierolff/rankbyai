@@ -139,7 +139,10 @@ export default function TermsPage() {
             </li>
             <li>Unused reports roll over one month, then lapse. They also lapse when the plan ends.</li>
             <li>
-              <strong>Cancel any time</strong> on the Pitch plan page. The plan stays on until the end of the month you paid for, and you are not charged again. We do not refund part of a month. If a payment fails, new reports pause until it is paid.
+              <strong>Cancel any time</strong> on the Pitch plan page. The plan stays on until the end of the month you paid for, and you are not charged again. If a payment fails, new reports pause until it is paid.
+            </li>
+            <li>
+              <strong>Refunds.</strong> Your first payment of the plan is refunded on request within {REFUND_DAYS} days: email us. Later months are not refunded; cancel before the renewal date to stop the next one.
             </li>
             <li>Reports already delivered keep their links and your brand after the plan ends.</li>
           </ul>

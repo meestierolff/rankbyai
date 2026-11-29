@@ -96,7 +96,13 @@ async function fulfilPitch(session: Stripe.Checkout.Session, deps: WebhookDeps, 
   const period = snap?.periodStart && snap.periodEnd ? { start: new Date(snap.periodStart * 1000), end: new Date(snap.periodEnd * 1000) } : fallbackPeriod(session.created);
   // Switched on unless this subscription already runs the plan: a delivery that stored the order and
   // then failed is processed again (claimEvent), and must still switch the plan on.
-  const { data: current } = await deps.admin.from("pitch_plans").select("stripe_subscription_id").eq("workspace_id", p.workspaceId).maybeSingle<{ stripe_subscription_id: string | null }>();
+  const { data: current } = await deps.admin.from("pitch_plans").select("stripe_subscription_id, source, status").eq("workspace_id", p.workspaceId).maybeSingle<{ stripe_subscription_id: string | null; source: string; status: string }>();
+  // Two checkouts paid for one workspace: the plan keeps the subscription it runs on, and the second one
+  // is left for the operator (listed on /admin), never silently taking over and orphaning the first.
+  // No receipt or purchase event for it: the operator refunds and cancels it.
+  if (current?.source === "stripe" && current.stripe_subscription_id && current.stripe_subscription_id !== subscriptionId && current.status !== "canceled") {
+    return { handled: true, note: "second pitch subscription for this workspace: left for the operator" };
+  }
   if (current?.stripe_subscription_id !== subscriptionId) {
     await activateSubscription(deps.admin, { workspaceId: p.workspaceId, tier: p.tier, subscriptionId, customerId, periodStart: period.start, periodEnd: period.end });
     if (customerId) await deps.admin.from("workspaces").update({ stripe_customer_id: customerId }).eq("id", p.workspaceId).is("stripe_customer_id", null);

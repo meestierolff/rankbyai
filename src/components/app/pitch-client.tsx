@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ctaClass } from "@/components/brand/primitives";
 import { COUNTRY_OPTION_GROUPS } from "@/lib/countries";
 import { PITCH_MAX_NICHES, PITCH_RADII } from "@/lib/pitch/rules";
+import { PitchPanel } from "./pitch-panel";
 import { inputClass, labelClass } from "./ui";
 
 const send = (url: string, body: unknown) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -185,6 +186,13 @@ export function CancelPlanButton({ cancelling }: { cancelling: boolean }) {
       {note ? <p role={note.ok ? "status" : "alert"} className={`m-0 text-[14px] ${note.ok ? "text-g1" : "text-danger"}`}>{note.text}</p> : null}
     </div>
   );
+}
+
+/** An earlier report's teaser, loaded only when asked for (a long list would otherwise fetch every one). */
+export function TeaserToggle({ batchId, businessId }: { batchId: string; businessId: string }) {
+  const [open, setOpen] = useState(false);
+  if (open) return <PitchPanel batchId={batchId} businessId={businessId} />;
+  return <button type="button" onClick={() => setOpen(true)} className="w-fit cursor-pointer border-0 bg-transparent p-0 text-[14px] text-fg underline underline-offset-[3px]">Show the teaser email</button>;
 }
 
 /** Operator only (/admin): switch a plan on for an agency's account, or end it. */

@@ -146,3 +146,31 @@ export function fallbackPeriod(paidAtUnix: number): { start: Date; end: Date } {
   return { start, end: addMonth(start) };
 }
 
+/** The one Stripe call cancelling needs (the SDK's `stripe.subscriptions`, or a fake in tests). */
+export interface SubscriptionUpdater {
+  update(id: string, params: { cancel_at_period_end: boolean }): Promise<{ cancel_at_period_end: boolean; status: Stripe.Subscription.Status }>;
+}
+
+export type CancelResult =
+  | { ok: true; cancelAtPeriodEnd: boolean; periodEnd: string }
+  | { ok: false; status: 404 | 502; error: "no_subscription" | "stripe_error" };
+
+/**
+ * Cancel at the end of the paid month (`cancel = true`), or take that back. No idempotency key: the call
+ * sets a boolean, and a key reused for cancel → keep → cancel would make Stripe replay its stored answer
+ * without cancelling. The flag stored is the one Stripe answers with, never the one asked for.
+ */
+export async function setCancelAtPeriodEnd(admin: Db, stripe: SubscriptionUpdater, workspaceId: string, cancel: boolean): Promise<CancelResult> {
+  const { data: plan } = await admin.from("pitch_plans").select("source, status, stripe_subscription_id, period_end").eq("workspace_id", workspaceId)
+    .maybeSingle<{ source: string; status: string; stripe_subscription_id: string | null; period_end: string }>();
+  if (!plan || plan.source !== "stripe" || !plan.stripe_subscription_id || plan.status === "canceled") return { ok: false, status: 404, error: "no_subscription" };
+  let answer: { cancel_at_period_end: boolean; status: Stripe.Subscription.Status };
+  try {
+    answer = await stripe.update(plan.stripe_subscription_id, { cancel_at_period_end: cancel });
+  } catch {
+    return { ok: false, status: 502, error: "stripe_error" };
+  }
+  await admin.from("pitch_plans").update({ cancel_at_period_end: !!answer.cancel_at_period_end, status: planStatusOf(answer.status), updated_at: new Date().toISOString() }).eq("workspace_id", workspaceId);
+  return { ok: true, cancelAtPeriodEnd: !!answer.cancel_at_period_end, periodEnd: plan.period_end };
+}
+

@@ -198,6 +198,49 @@ describe("pitch plan webhook", () => {
   });
 });
 
+describe("cancel and keep", () => {
+  /** A Stripe stand-in for subscriptions.update: records every call it executes. */
+  const fake = (answer: (p: { cancel_at_period_end: boolean }) => { cancel_at_period_end: boolean; status: Stripe.Subscription.Status } = (p) => ({ cancel_at_period_end: p.cancel_at_period_end, status: "active" })) => {
+    const calls: boolean[] = [];
+    return { calls, client: { update: async (_id: string, p: { cancel_at_period_end: boolean }) => { calls.push(p.cancel_at_period_end); return answer(p); } } };
+  };
+
+  it("cancel, keep, cancel again: every call reaches Stripe and the plan follows", async () => {
+    const { setCancelAtPeriodEnd } = await import("@/lib/pitch/subscription");
+    await deliver(signedEvent("checkout.session.completed", session()));
+    const f = fake();
+    expect(await setCancelAtPeriodEnd(admin, f.client, u.workspaceId, true)).toMatchObject({ ok: true, cancelAtPeriodEnd: true });
+    expect(await setCancelAtPeriodEnd(admin, f.client, u.workspaceId, false)).toMatchObject({ ok: true, cancelAtPeriodEnd: false });
+    expect(await setCancelAtPeriodEnd(admin, f.client, u.workspaceId, true)).toMatchObject({ ok: true, cancelAtPeriodEnd: true });
+    expect(f.calls).toEqual([true, false, true]);
+    expect((await plan()).cancel_at_period_end).toBe(true);
+  });
+
+  it("stores what Stripe answers, and changes nothing when Stripe refuses", async () => {
+    const { setCancelAtPeriodEnd } = await import("@/lib/pitch/subscription");
+    await deliver(signedEvent("checkout.session.completed", session()));
+    // Stripe answers "not cancelled" (for whatever reason): the plan must not claim it is.
+    expect(await setCancelAtPeriodEnd(admin, fake(() => ({ cancel_at_period_end: false, status: "active" })).client, u.workspaceId, true)).toMatchObject({ ok: true, cancelAtPeriodEnd: false });
+    expect((await plan()).cancel_at_period_end).toBe(false);
+    const refusing = { update: async () => { throw new Error("permission denied"); } };
+    expect(await setCancelAtPeriodEnd(admin, refusing, u.workspaceId, true)).toMatchObject({ ok: false, status: 502 });
+    expect((await plan()).cancel_at_period_end).toBe(false);
+    // No subscription at all: nothing to change.
+    await sql("update public.pitch_plans set source = 'admin' where workspace_id = $1", [u.workspaceId]);
+    expect(await setCancelAtPeriodEnd(admin, fake().client, u.workspaceId, true)).toMatchObject({ ok: false, status: 404 });
+  });
+
+  it("a second paid subscription for the same workspace never takes over the plan", async () => {
+    await deliver(signedEvent("checkout.session.completed", session()));
+    snapshots.set("sub_test_2", snap({ id: "sub_test_2" }));
+    const r = await deliver(signedEvent("checkout.session.completed", session({ subscription: "sub_test_2" })));
+    expect(r).toMatchObject({ outcome: { handled: true, note: "second pitch subscription for this workspace: left for the operator" } });
+    expect((await plan()).stripe_subscription_id).toBe("sub_test_1");
+    expect(purchases).toHaveLength(1); // no receipt for the second one
+    expect(await sql("select 1 from public.orders where workspace_id = $1", [u.workspaceId])).toHaveLength(2); // the payment is on record for the operator
+  });
+});
+
 describe("a subscription month that has ended without a renewal", () => {
   it("opens no new report", async () => {
     process.env.RANKBYAI_MOCK_PROVIDERS = "1";

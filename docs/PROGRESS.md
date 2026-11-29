@@ -17,6 +17,17 @@ Where the design handoff and the build brief disagree, the brief wins on content
 | P0 / Maps 20+ red | `oklch(0.60 0.19 25)` | 4.5:1 contrast | `oklch(0.56 0.19 25)` so white text passes contrast |
 | Database, sign-in, files | n/a | Supabase (Postgres, magic-link sign-in, Storage) | Neon (Postgres, Neon Auth with Google sign-in, Data API, Object Storage), on the operator's instruction of 17 Nov 2026. The brief's rules are unchanged: RLS on every table, an automated RLS test, secrets on the server only |
 
+## Conversion pass: free check as the hero, packs without keys, server-side funnel (29 Nov 2026)
+
+**Status: LIVE since 29 Nov 2026 (PR #28; production `dpl_H41gEhiExKLbvJBqN5FoqyrGVHxG`, `rankbyai-dntr0zgv2`; migration 0019 on both Neon branches, Data API caches refreshed). Scan packs are on sale: `SCAN_PACKS_FOR_SALE` removed from Vercel production on the operator's go the same day. `ADMIN_USER_IDS` set to the owner's user id. Rollback target before this release: `dpl_76MHZHYebQtps3YN7RsJG1KBjzwh`.**
+
+- Homepage hero runs the free check in place: AI 3×3 + live Maps 3×3 at the same points, 10 miles by default (3–25), result gap first, then "$19 full grid, no API keys" and "$29 lifetime, your own keys". Caps: $10 a day, $150 a month, $0.33 per check.
+- Packs sell without lifetime and run on house keys only; the checked business is copied into the buyer's workspace and the thanks page starts its full grid (AI 5×5 + Maps 7×7, 4 credits). Per-workspace house cap $8 a day (operator workspaces exempt); house cap $40 a day.
+- `funnel_events` (unique `dedupe_key`, one row per action, 8 event names) and the `funnel_daily` view on `/admin`; concierge branded links on `/admin`; `/roadmap`; report footer link on RankbyAI-branded reports; prospect reports at 10 miles with a 7×7 Maps grid.
+- Verified with curl on production: headline, hero form and Turnstile key, hackathon tracker on the homepage and not on `/r/`, `/roadmap`, report footer link, sitemap, privacy (`rb_fcm`, `rb_fg`), terms, `/app/get/{pack_25,lifetime}` → sign-in with `next`, `/admin` → sign-in, packs open on home, pricing and llms.txt, signed-out checkout 401. No runtime errors after deploy.
+- Not verified: a real hosted-Checkout payment in Stripe test mode (the CLI no longer finds the sandbox profile), the Google sign-in round trip back to `/app/get/pack_25`, a real free check on production (Turnstile; browser visits count for the hackathon tracker), Gemini's grounded-request allowance, and which Stripe account TrustMRR reads.
+- Known: DataForSEO Maps at 15z with `search_places:false` returns "No Search Results" at many outer points of wide grids (production 15-mile 15×15: 114 of 225 points).
+
 ## One app icon everywhere, and the OAuth consent screen (23 Nov 2026)
 
 - App icon (the dot-grid tile from `scripts/make-icons.mjs`) at 512 and 1024 px (`public/brand/icon-512.png`, `icon-1024.png`, full-bleed `icon-square-1024.png`); the Claude Code / Codex plugin icon is now the 512 px tile, and the OpenAI plugin ZIP takes the same file.

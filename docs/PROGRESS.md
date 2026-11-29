@@ -17,6 +17,16 @@ Where the design handoff and the build brief disagree, the brief wins on content
 | P0 / Maps 20+ red | `oklch(0.60 0.19 25)` | 4.5:1 contrast | `oklch(0.56 0.19 25)` so white text passes contrast |
 | Database, sign-in, files | n/a | Supabase (Postgres, magic-link sign-in, Storage) | Neon (Postgres, Neon Auth with Google sign-in, Data API, Object Storage), on the operator's instruction of 17 Nov 2026. The brief's rules are unchanged: RLS on every table, an automated RLS test, secrets on the server only |
 
+## Google Maps lookups widen where the close view shows too few businesses (29 Nov 2026)
+
+**Status: PR open, not merged or deployed. Needs migration 0020 on both Neon branches (and both Data API caches refreshed) before deploy.**
+
+- Why: at zoom 15 with `search_places` off, Google Maps searches only a few kilometres around a point. Wide grids came back empty (production 15-mile grid: 114 of 225 points; 2-mile grids: 6% empty, 12% with 1–2 results), and an empty point counted as failed: the scan showed "partial" and, under 80% done, an included scan refunded its credit. Measured in `docs/vendor-api-notes.md` (g2).
+- Rule (`src/lib/scans/maps-zoom.ts`): ask at 15z; while fewer than 3 businesses show, ask again at 13z, then 11z. A point with 3 or more at 15z is never asked again. Live lookups, queued tasks (polling and pingback) and the estimate follow it; house scans stop widening at the scan's cost cap; the estimate's upper bound is three lookups per point.
+- `scan_points.zoom` (migration 0020) records the zoom of the stored answer. A point empty even at 11z is stored as done with no businesses. Compare skips one-to-one deltas between points asked at different zooms and says so. Summary gains `points_widened` and `points_empty`; the scan page and the report's method line explain widened points; API `get_scan` points carry `zoom`.
+- A scan on our keys that returns nothing now says nothing was charged, instead of "Check your API keys".
+- Tests: `tests/unit/maps-zoom.test.ts`, `tests/db/maps-zoom.test.ts` (live, queued with pingbacks, cost cap, failure text); the live probe is `tests/live/maps-zoom-live.test.ts` (`LIVE_SET=empty|control`).
+
 ## Conversion pass: free check as the hero, packs without keys, server-side funnel (29 Nov 2026)
 
 **Status: LIVE since 29 Nov 2026 (PR #28; production `dpl_H41gEhiExKLbvJBqN5FoqyrGVHxG`, `rankbyai-dntr0zgv2`; migration 0019 on both Neon branches, Data API caches refreshed). Scan packs are on sale: `SCAN_PACKS_FOR_SALE` removed from Vercel production on the operator's go the same day. `ADMIN_USER_IDS` set to the owner's user id. Rollback target before this release: `dpl_76MHZHYebQtps3YN7RsJG1KBjzwh`.**

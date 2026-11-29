@@ -1,3 +1,4 @@
+import { MAPS_BASE_ZOOM } from "./maps-zoom";
 import type { Engine } from "@/lib/pricing-constants";
 import { NOT_RANKED } from "./summary";
 import { CENTRED_MILES, milesBetween } from "./grid";
@@ -88,13 +89,15 @@ export interface MapsComparePoint {
   idx: number;
   status: string;
   rank: number | null;
+  /** Google Maps zoom of the lookup (null = 15; lib/scans/maps-zoom). Points asked at different zooms are not compared one to one. */
+  zoom?: number | null;
 }
 
 export interface MapsPointDelta {
   idx: number;
   before: number | null;
   after: number | null;
-  /** Positive = moved up (better). Not-in-top-20 counts as 21. Null when either side has no result (failed or skipped). */
+  /** Positive = moved up (better). Not-in-top-20 counts as 21. Null when either side has no result (failed or skipped), or the two lookups searched areas of different size. */
   delta: number | null;
 }
 
@@ -106,6 +109,8 @@ export interface MapsComparison {
   improved: number;
   declined: number;
   unchanged: number;
+  /** Points done in both scans but asked over areas of different size, so not compared one to one. */
+  differentView: number;
 }
 
 const avgRank = (pts: MapsComparePoint[]) => {
@@ -120,7 +125,7 @@ export function compareMaps(a: MapsComparePoint[], b: MapsComparePoint[], places
     const byIdx = new Map(a.map((p) => [p.idx, p]));
     for (const p of [...b].sort((x, y) => x.idx - y.idx)) {
       const prev = byIdx.get(p.idx);
-      const ok = prev?.status === "done" && p.status === "done";
+      const ok = prev?.status === "done" && p.status === "done" && (prev.zoom ?? MAPS_BASE_ZOOM) === (p.zoom ?? MAPS_BASE_ZOOM);
       points.push({ idx: p.idx, before: prev?.rank ?? null, after: p.rank, delta: ok ? (prev!.rank ?? NOT_RANKED) - (p.rank ?? NOT_RANKED) : null });
     }
   }
@@ -135,6 +140,7 @@ export function compareMaps(a: MapsComparePoint[], b: MapsComparePoint[], places
     improved: points.filter((p) => (p.delta ?? 0) > 0).length,
     declined: points.filter((p) => (p.delta ?? 0) < 0).length,
     unchanged: points.filter((p) => p.delta === 0).length,
+    differentView: samePoints ? b.filter((p) => { const prev = a.find((x) => x.idx === p.idx); return prev?.status === "done" && p.status === "done" && (prev.zoom ?? MAPS_BASE_ZOOM) !== (p.zoom ?? MAPS_BASE_ZOOM); }).length : 0,
   };
 }
 

@@ -18,6 +18,8 @@ const vendor = vi.hoisted(() => ({
 const ITEMS = [
   { rank: 1, name: "Rival Dental", cid: "c-rival", placeId: null, domain: "rival.example", url: null, phone: null, address: null, city: null, region: null, country: null, lat: null, lng: null, category: null, rating: 4.5, reviews: 10 },
   { rank: 2, name: "Northgate Family Dental", cid: "mock-cid-target", placeId: null, domain: "northgate.example", url: null, phone: null, address: null, city: null, region: null, country: null, lat: null, lng: null, category: null, rating: 4.8, reviews: 50 },
+  // A third business: a view with fewer than 3 is asked again over a wider area (lib/scans/maps-zoom), which these tests are not about.
+  { rank: 3, name: "Lakeside Dental", cid: "c-lakeside", placeId: null, domain: "lakeside.example", url: null, phone: null, address: null, city: null, region: null, country: null, lat: null, lng: null, category: null, rating: 4.2, reviews: 8 },
 ];
 
 vi.mock("@/lib/providers/dataforseo", async (importOriginal) => ({

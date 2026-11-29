@@ -1,4 +1,5 @@
 import "server-only";
+import { MAPS_MAX_LOOKUPS_PER_POINT } from "@/lib/scans/maps-zoom";
 import { gridSizesText, scanCreditsFor } from "@/lib/cost/credits";
 import { estimateAiGrid, estimateMapsGrid, type EngineRates } from "@/lib/cost/estimate";
 import { costEnv, miscEnv } from "@/lib/env";
@@ -71,7 +72,8 @@ export async function estimateScan(spec: ScanSpec): Promise<Estimate> {
   if (spec.kind === "maps") {
     const e = estimateMapsGrid(spec.grid, spec.mode, skipped);
     return {
-      points: e.points, skipped, totalUsd: e.totalUsd, highUsd: e.totalUsd, credits: creditsFor(spec), basis: "published prices",
+      // Upper bound: every point asked again over wider areas (lib/scans/maps-zoom). Most points are asked once.
+      points: e.points, skipped, totalUsd: e.totalUsd, highUsd: Math.round(e.totalUsd * MAPS_MAX_LOOKUPS_PER_POINT * 10000) / 10000, credits: creditsFor(spec), basis: "published prices",
       lines: [{ provider: "dataforseo", label: `DataForSEO Maps, ${e.points} ${e.points === 1 ? "point" : "points"} (${spec.mode})`, usd: e.totalUsd }],
     };
   }

@@ -38,7 +38,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       const row = scan.data as ScanRow | null;
       if (scan.error || !row) return { data: null, error: scan.error };
       const [points, samples] = await Promise.all([
-        db.from("scan_points").select(`idx, row, col, lat, lng, label, rank, top, status, error, ${IN_WORKSPACE}`).eq("scan_id", row.id).eq("scans.workspace_id", workspaceId).order("idx"),
+        db.from("scan_points").select(`idx, row, col, lat, lng, label, rank, top, status, error, zoom, ${IN_WORKSPACE}`).eq("scan_id", row.id).eq("scans.workspace_id", workspaceId).order("idx"),
         row.kind === "ai"
           ? db
               .from("ai_samples")

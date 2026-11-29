@@ -25,6 +25,7 @@ import { buildPrompt, defaultQuestionFor, validateTemplate } from "./prompt";
 import { businessLanguage } from "@/lib/countries";
 import { normalizeSkip } from "./skip";
 import { summarizeAi, summarizeMaps, type AiSampleRow, type MapsPointRow } from "./summary";
+import { isNoResults, MAPS_BASE_ZOOM, nextZoom } from "./maps-zoom";
 import { parseRunLabel, RUN_ROLES, runLabel } from "./consistency";
 import { validatePackPrompt } from "@/lib/packs/prompts";
 
@@ -476,9 +477,56 @@ async function geminiBeyondAllowance(scan: ScanRow): Promise<boolean> {
 
 const compactTop = (items: MapsItem[]) => items.slice(0, 20).map((i) => ({ rank: i.rank, name: i.name, cid: i.cid, place_id: i.placeId, domain: i.domain, rating: i.rating, reviews: i.reviews }));
 
-async function storeMapsPoint(scanId: string, idx: number, items: MapsItem[], who: BusinessIdentity, costUsd?: number) {
+async function storeMapsPoint(scanId: string, idx: number, items: MapsItem[], who: BusinessIdentity, costUsd?: number, zoom: number = MAPS_BASE_ZOOM) {
   const hit = findInMaps(items, who);
-  await dbAdmin().from("scan_points").update({ status: "done", rank: hit ? hit.rank : null, top: compactTop(items), error: null, ...(costUsd !== undefined ? { cost_usd: costUsd } : {}) }).eq("scan_id", scanId).eq("idx", idx);
+  await dbAdmin().from("scan_points").update({ status: "done", rank: hit ? hit.rank : null, top: compactTop(items), error: null, zoom, ...(costUsd !== undefined ? { cost_usd: costUsd } : {}) }).eq("scan_id", scanId).eq("idx", idx);
+}
+
+/** What one queued Maps task returned: its businesses, or why it failed. "No Search Results" is a result: nothing in that view. */
+type TaskOutcome = { items: MapsItem[] } | { failed: string };
+const taskOutcome = (r: { items: MapsItem[]; failed?: string }): TaskOutcome => (r.failed && !isNoResults(r.failed) ? { failed: r.failed } : { items: r.failed ? [] : r.items });
+
+/** House-funded scans: may one more lookup of `usd` be spent without passing the scan's cost cap? BYOK scans: always (at most MAPS_MAX_LOOKUPS_PER_POINT per point, shown in the estimate). */
+async function roomForLookup(scan: ScanRow, usd: number): Promise<boolean> {
+  if (scan.funding === "byok") return true;
+  const { data } = await dbAdmin().from("scan_points").select("cost_usd").eq("scan_id", scan.id).not("cost_usd", "is", null);
+  const spent = ((data ?? []) as { cost_usd: number }[]).reduce((s, r) => s + Number(r.cost_usd), 0);
+  return withinCap(spent + usd, houseCapUsd(scan.funding as HouseFunding, scan.credits_used));
+}
+
+/**
+ * A queued Maps task came back. Store the point, or, when the view held fewer than MAPS_MIN_RESULTS
+ * businesses (lib/scans/maps-zoom), queue the same point once more over a wider area. Returns the cost
+ * of a task queued here (0 when none), so the caller can log house spend.
+ */
+async function settleQueuedPoint(
+  scan: ScanRow,
+  point: { idx: number; lat: number; lng: number; zoom: number | null; cost_usd: number | null },
+  outcome: TaskOutcome,
+  ctx: { dfs: NonNullable<ProviderCredentials["dataforseo"]>; keyword: string; country: string | null; who: BusinessIdentity },
+): Promise<number> {
+  const admin = dbAdmin();
+  if ("failed" in outcome) {
+    await admin.from("scan_points").update({ status: "failed", error: outcome.failed.slice(0, 300) }).eq("scan_id", scan.id).eq("idx", point.idx);
+    return 0;
+  }
+  const zoom = point.zoom ?? MAPS_BASE_ZOOM;
+  const wider = nextZoom(zoom, outcome.items.length);
+  const price = DATAFORSEO_MAPS_PER_POINT[scan.mode];
+  if (wider != null && (await roomForLookup(scan, price))) {
+    const tag = `${scan.id}:${point.idx}`;
+    try {
+      const [t] = await postMapsTasks(ctx.dfs, [{ keyword: ctx.keyword, lat: point.lat, lng: point.lng, zoom: wider, country: ctx.country, tag, pingbackUrl: pingbackUrl(tag) }], scan.mode as Exclude<MapsMode, "live">);
+      if (t?.taskId) {
+        await admin.from("scan_points").update({ status: "posted", dfs_task_id: t.taskId, zoom: wider, cost_usd: Number(point.cost_usd ?? 0) + t.costUsd }).eq("scan_id", scan.id).eq("idx", point.idx);
+        return t.costUsd;
+      }
+    } catch {
+      // Could not queue the wider view: keep what the closer one showed.
+    }
+  }
+  await storeMapsPoint(scan.id, point.idx, outcome.items, ctx.who, undefined, zoom);
+  return 0;
 }
 
 /**
@@ -529,15 +577,41 @@ async function runMaps(scan: ScanRow, business: BusinessRow, creds: ProviderCred
     // A large live grid (225 points, six at a time, about 6 s each) outlasts the lease: renew it, so
     // a status poll does not start a second worker on the same points.
     let lastBeat = Date.now();
+    // The pending points' base lookups were checked against the cap above; a wider view is checked here.
+    const cap = house ? houseCapUsd(scan.funding as HouseFunding, scan.credits_used) : Infinity;
+    let committed = house ? open.filter((p) => p.status === "pending").length * DATAFORSEO_MAPS_PER_POINT.live : 0;
     await pool(open.filter((p) => p.status === "pending"), 6, async (p) => {
       if (Date.now() > deadline) return;
-      try {
-        const r = await mapsLive(dfs, { keyword, lat: p.lat, lng: p.lng, country: business.country });
-        await storeMapsPoint(scan.id, p.idx, r.items, who, r.costUsd);
-        perProvider.dataforseo = (perProvider.dataforseo ?? 0) + r.costUsd;
-      } catch (err) {
-        await admin.from("scan_points").update({ status: "failed", error: (err instanceof Error ? err.message : "Lookup failed").slice(0, 300) }).eq("scan_id", scan.id).eq("idx", p.idx);
+      // Ask at the close view; widen while Google shows fewer than MAPS_MIN_RESULTS businesses (lib/scans/maps-zoom).
+      let zoom: number = MAPS_BASE_ZOOM;
+      let best: { items: MapsItem[]; zoom: number } | null = null;
+      let cost = 0;
+      let failure: string | null = null;
+      for (;;) {
+        let items: MapsItem[];
+        try {
+          const r = await mapsLive(dfs, { keyword, lat: p.lat, lng: p.lng, zoom, country: business.country });
+          cost += r.costUsd;
+          items = r.items;
+        } catch (err) {
+          const message = err instanceof Error ? err.message : "Lookup failed";
+          if (!isNoResults(message)) {
+            failure = best ? null : message;
+            break;
+          }
+          cost += DATAFORSEO_MAPS_PER_POINT.live; // assume the empty lookup is billed too
+          items = [];
+        }
+        // On a tie the wider view wins: a point empty at every zoom is stored as asked at the widest one.
+        if (!best || items.length >= best.items.length) best = { items, zoom };
+        const wider = nextZoom(zoom, items.length);
+        if (wider == null || !withinCap(committed + DATAFORSEO_MAPS_PER_POINT.live, cap) || Date.now() > deadline) break;
+        committed += DATAFORSEO_MAPS_PER_POINT.live;
+        zoom = wider;
       }
+      perProvider.dataforseo = (perProvider.dataforseo ?? 0) + cost;
+      if (best && !failure) await storeMapsPoint(scan.id, p.idx, best.items, who, cost, best.zoom);
+      else await admin.from("scan_points").update({ status: "failed", error: (failure ?? "Lookup failed").slice(0, 300), cost_usd: cost || null }).eq("scan_id", scan.id).eq("idx", p.idx);
       if (Date.now() - lastBeat > 30_000) {
         lastBeat = Date.now();
         await extendLease(scan.id);
@@ -566,16 +640,16 @@ async function runMaps(scan: ScanRow, business: BusinessRow, creds: ProviderCred
     // Collect results until the deadline; whatever is still queued is picked up by a pingback, a status poll or cron.
     const wait = scan.mode === "priority" ? 5_000 : 15_000;
     while (Date.now() + wait < deadline) {
-      const { data: still } = await admin.from("scan_points").select("idx, dfs_task_id").eq("scan_id", scan.id).eq("status", "posted");
-      const posted = (still ?? []) as { idx: number; dfs_task_id: string }[];
+      const { data: still } = await admin.from("scan_points").select("idx, lat, lng, zoom, cost_usd, dfs_task_id").eq("scan_id", scan.id).eq("status", "posted");
+      const posted = (still ?? []) as { idx: number; lat: number; lng: number; zoom: number | null; cost_usd: number | null; dfs_task_id: string }[];
       if (!posted.length) break;
       await new Promise((r) => setTimeout(r, wait));
       await pool(posted, 6, async (p) => {
         try {
           const r = await getMapsTask(dfs, p.dfs_task_id);
           if (!r.ready) return;
-          if (r.failed) await admin.from("scan_points").update({ status: "failed", error: r.failed.slice(0, 300) }).eq("scan_id", scan.id).eq("idx", p.idx);
-          else await storeMapsPoint(scan.id, p.idx, r.items, who);
+          const queued = await settleQueuedPoint(scan, p, taskOutcome(r), { dfs, keyword, country: business.country, who });
+          if (queued) perProvider.dataforseo = (perProvider.dataforseo ?? 0) + queued;
         } catch {
           // transient: try again on the next round
         }
@@ -590,7 +664,7 @@ async function runMaps(scan: ScanRow, business: BusinessRow, creds: ProviderCred
 export async function ingestMapsTask(taskId: string, tag: string): Promise<boolean> {
   const admin = dbAdmin();
   const [scanId, idx] = tag.split(":");
-  const { data: point } = await admin.from("scan_points").select("scan_id, idx, status, dfs_task_id").eq("scan_id", scanId).eq("idx", Number(idx)).maybeSingle<{ scan_id: string; idx: number; status: string; dfs_task_id: string | null }>();
+  const { data: point } = await admin.from("scan_points").select("scan_id, idx, lat, lng, zoom, cost_usd, status, dfs_task_id").eq("scan_id", scanId).eq("idx", Number(idx)).maybeSingle<{ scan_id: string; idx: number; lat: number; lng: number; zoom: number | null; cost_usd: number | null; status: string; dfs_task_id: string | null }>();
   if (!point || point.status !== "posted" || point.dfs_task_id !== taskId) return false;
   const { data: scan } = await admin.from("scans").select("*").eq("id", point.scan_id).maybeSingle<ScanRow>();
   if (!scan) return false;
@@ -599,8 +673,9 @@ export async function ingestMapsTask(taskId: string, tag: string): Promise<boole
   if (!business || !creds.dataforseo) return false;
   const r = await getMapsTask(creds.dataforseo, taskId);
   if (!r.ready) return false;
-  if (r.failed) await admin.from("scan_points").update({ status: "failed", error: r.failed.slice(0, 300) }).eq("scan_id", scan.id).eq("idx", point.idx);
-  else await storeMapsPoint(scan.id, point.idx, r.items, identity(business));
+  const keyword = scan.keyword ?? business.primary_category ?? business.name;
+  const queued = await settleQueuedPoint(scan, point, taskOutcome(r), { dfs: creds.dataforseo, keyword, country: business.country, who: identity(business) });
+  if (queued && scan.funding !== "byok") await logHouseSpend(scan.funding as HouseFunding, scan.id, { dataforseo: queued }, { workspaceId: scan.workspace_id });
   await finalizeIfComplete(scan, business);
   return true;
 }
@@ -621,13 +696,13 @@ async function finalizeIfComplete(scan: ScanRow, business: BusinessRow) {
     if (house && scan.credits_used > 0 && summary.samples_done / Math.max(1, summary.samples_total) < 0.8) await admin.rpc("refund_credits", { p_scan_id: scan.id });
     await admin.from("scans").update({
       status, summary: { ...base, ...summary }, actual_cost_usd: cost, finished_at: new Date().toISOString(), lease_until: null,
-      error: status === "failed" ? "No engine returned an answer. Check your API keys." : null,
+      error: status === "failed" ? (house ? "No engine returned an answer. Nothing was charged; try again in a few minutes." : "No engine returned an answer. Check your API keys.") : null,
     }).eq("id", scan.id).in("status", ["queued", "running"]);
     if (status !== "failed" && scan.workspace_id !== FREE_CHECK_SYSTEM_WORKSPACE) await recordFirstScan(scan.workspace_id, { kind: scan.kind, funding: scan.funding });
     return;
   }
 
-  const { data } = await admin.from("scan_points").select("idx, status, rank, top, cost_usd, lat, lng").eq("scan_id", scan.id);
+  const { data } = await admin.from("scan_points").select("idx, status, rank, top, cost_usd, lat, lng, zoom").eq("scan_id", scan.id);
   const points = (data ?? []) as (MapsPointRow & { cost_usd: number | null })[];
   if (points.some((p) => p.status === "pending" || p.status === "posted")) return;
   // Skipped points are not part of the result: `points` in the summary counts the active ones only,
@@ -639,7 +714,7 @@ async function finalizeIfComplete(scan: ScanRow, business: BusinessRow) {
   if (house && scan.credits_used > 0 && summary.points_done / Math.max(1, summary.points) < 0.8) await admin.rpc("refund_credits", { p_scan_id: scan.id });
   await admin.from("scans").update({
     status, summary: { ...base, ...summary }, actual_cost_usd: cost, finished_at: new Date().toISOString(), lease_until: null,
-    error: status === "failed" ? "No point returned results. Check your DataForSEO login and balance." : null,
+    error: status === "failed" ? (house ? "No point returned results. Nothing was charged; try again in a few minutes." : "No point returned results. Check your DataForSEO login and balance.") : null,
   }).eq("id", scan.id).in("status", ["queued", "running"]);
   if (status !== "failed" && scan.workspace_id !== FREE_CHECK_SYSTEM_WORKSPACE) await recordFirstScan(scan.workspace_id, { kind: scan.kind, funding: scan.funding });
 }

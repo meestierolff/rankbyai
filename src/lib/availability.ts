@@ -63,6 +63,32 @@ export function packsOpen(): boolean {
 }
 
 /**
+ * The pitch plan (a monthly subscription) is OFF unless the owner says so: PITCH_PLAN_FOR_SALE=1. Unlike
+ * packs it stays closed by default, because a subscription keeps charging: it opens only once the
+ * renewal and cancellation steps listed in docs/SETUP.md are in place.
+ */
+export const pitchPlanForSale = (value: string | undefined = process.env.PITCH_PLAN_FOR_SALE): boolean => ["1", "on", "true", "yes"].includes((value ?? "").trim().toLowerCase());
+
+/** Reports run on our keys (a Maps grid, three AI engines), so the plan needs what packs need, plus its two monthly prices. */
+export function pitchPlanReady(v: { checkout: boolean; pitch10PriceId?: string; pitch30PriceId?: string; dataKey: boolean; aiKeys: number; forSale: boolean }): boolean {
+  return v.forSale && v.checkout && !!v.pitch10PriceId && !!v.pitch30PriceId && v.dataKey && v.aiKeys >= 3;
+}
+
+export function pitchPlanOpen(): boolean {
+  if (!checkoutOpen()) return false;
+  const env = stripeEnv.get();
+  const house = houseKeysEnv.get();
+  return pitchPlanReady({
+    checkout: true,
+    pitch10PriceId: env.STRIPE_PRICE_PITCH_10,
+    pitch30PriceId: env.STRIPE_PRICE_PITCH_30,
+    dataKey: isMockMode() || !!(house.HOUSE_DATAFORSEO_LOGIN && house.HOUSE_DATAFORSEO_PASSWORD),
+    aiKeys: isMockMode() ? 3 : [house.HOUSE_OPENAI_API_KEY, house.HOUSE_PERPLEXITY_API_KEY, house.HOUSE_GEMINI_API_KEY].filter(Boolean).length,
+    forSale: pitchPlanForSale(),
+  });
+}
+
+/**
  * The free check needs our own data key and bot protection. It runs without an account on the house's
  * paid keys, so Turnstile is required on EVERY deployment that uses real keys, previews included
  * (a public preview address would otherwise be an open, paid endpoint). Mock mode (local only) is exempt.

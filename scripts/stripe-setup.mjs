@@ -34,6 +34,10 @@ const WEBHOOK_EVENTS = [
   "checkout.session.async_payment_failed",
   "checkout.session.expired",
   "charge.refunded",
+  // The pitch plan (monthly): renewals, cancellations and failed payments.
+  "invoice.paid",
+  "customer.subscription.updated",
+  "customer.subscription.deleted",
 ];
 
 const args = process.argv.slice(2);
@@ -109,6 +113,13 @@ async function ensurePrice(product, cents, slug) {
   if (hit) return { price: hit, created: false };
   return { price: await stripe.prices.create({ product: product.id, unit_amount: cents, currency: "usd", tax_behavior: "exclusive", metadata: { rankbyai_key: slug } }), created: true };
 }
+/** A monthly price (the pitch plan). Looked up by amount and interval first, like the one-time prices. */
+async function ensureMonthlyPrice(product, cents, slug) {
+  const list = await stripe.prices.list({ product: product.id, active: true, limit: 100 });
+  const hit = list.data.find((p) => p.unit_amount === cents && p.currency === "usd" && p.recurring?.interval === "month" && p.recurring?.interval_count === 1);
+  if (hit) return { price: hit, created: false };
+  return { price: await stripe.prices.create({ product: product.id, unit_amount: cents, currency: "usd", recurring: { interval: "month" }, tax_behavior: "exclusive", metadata: { rankbyai_key: slug } }), created: true };
+}
 const note = (created) => (created ? "created" : "already there");
 
 const lifetime = await step("Lifetime product", () =>
@@ -118,9 +129,14 @@ const pack25Product = await step("Pack 25 product", () => ensureProduct("pack_25
 const pack100Product = await step("Pack 100 product", () => ensureProduct("pack_100", "RankbyAI scan pack 100", "100 included scan credits. Credits never expire."));
 const pack25 = await step("Pack 25 price", () => ensurePrice(pack25Product.product, 1900, "pack_25"));
 const pack100 = await step("Pack 100 price", () => ensurePrice(pack100Product.product, 5900, "pack_100"));
+const pitchProduct = await step("Pitch plan product", () => ensureProduct("pitch_plan", "RankbyAI pitch plan", "Monthly white-label prospect reports for agencies, pre-screened for a visible gap. Cancel any time."));
+const pitch10 = await step("Pitch 10 monthly price", () => ensureMonthlyPrice(pitchProduct.product, 4900, "pitch_10"));
+const pitch30 = await step("Pitch 30 monthly price", () => ensureMonthlyPrice(pitchProduct.product, 9900, "pitch_30"));
 console.log(`  Lifetime product   ${lifetime.product.id}  (${note(lifetime.created)})`);
 console.log(`  Pack 25 price      ${pack25.price.id}  (${note(pack25.created)})`);
 console.log(`  Pack 100 price     ${pack100.price.id}  (${note(pack100.created)})`);
+console.log(`  Pitch 10 price     ${pitch10.price.id}  (${note(pitch10.created)}, monthly)`);
+console.log(`  Pitch 30 price     ${pitch30.price.id}  (${note(pitch30.created)}, monthly)`);
 
 /**
  * Preflight: open a checkout page exactly as the site does, then close it at once. Nobody is
@@ -149,6 +165,26 @@ if (!flag("--no-preflight")) {
   );
   await step("Preflight (closing the checkout page again)", () => stripe.checkout.sessions.expire(session.id));
   console.log("  Preflight          a checkout page opened and was closed again. Nobody was charged.");
+  // The pitch plan opens a subscription checkout (subscriptionParams() in src/lib/checkout.ts): same check.
+  const sub = await step("Preflight (opening a monthly checkout page the way the site does)", () =>
+    stripe.checkout.sessions.create({
+      mode: "subscription",
+      automatic_tax: { enabled: true },
+      billing_address_collection: "required",
+      tax_id_collection: { enabled: true },
+      allowed_payment_method_types: ["card", "link"],
+      allow_promotion_codes: false,
+      customer_email: "preflight@example.com",
+      metadata: { rankbyai_preflight: "1" },
+      subscription_data: { metadata: { rankbyai_preflight: "1" } },
+      success_url: "https://example.com/ok",
+      cancel_url: "https://example.com/cancel",
+      expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
+      line_items: [{ quantity: 1, price: pitch10.price.id }],
+    }),
+  );
+  await step("Preflight (closing the monthly checkout page again)", () => stripe.checkout.sessions.expire(sub.id));
+  console.log("  Preflight          a monthly checkout page opened and was closed again. Nobody was charged.");
 }
 
 const SECRET_NAMES = new Set(["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"]);
@@ -157,6 +193,8 @@ const values = {
   STRIPE_PRODUCT_LIFETIME: lifetime.product.id,
   STRIPE_PRICE_PACK_25: pack25.price.id,
   STRIPE_PRICE_PACK_100: pack100.price.id,
+  STRIPE_PRICE_PITCH_10: pitch10.price.id,
+  STRIPE_PRICE_PITCH_30: pitch30.price.id,
   STRIPE_TAX_CODE_SAAS: TAX_CODE,
 };
 const writeEnvFile = (file, entries) => writeFileSync(file, Object.entries(entries).map(([k, v]) => `${k}=${v}`).join("\n") + "\n", { mode: 0o600 });

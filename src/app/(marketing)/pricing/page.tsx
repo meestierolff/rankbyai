@@ -8,7 +8,8 @@ import { Footer } from "@/components/marketing/footer";
 import { Header } from "@/components/marketing/header";
 import { OfferProvider } from "@/components/marketing/offer-context";
 import { Pricing } from "@/components/marketing/pricing";
-import { packsOpen } from "@/lib/availability";
+import { packsOpen, pitchPlanOpen } from "@/lib/availability";
+import { PitchPlanBand } from "@/components/marketing/pitch-plan";
 import { scenarioCosts } from "@/lib/cost/estimate";
 import { buildFaq } from "@/lib/faq";
 import { getOfferCached } from "@/lib/offer";
@@ -36,6 +37,7 @@ export default async function PricingPage() {
         <main>
           <h1 className="sr-only">RankbyAI pricing</h1>
           <Pricing costs={costs} packsOpen={packs} />
+          {pitchPlanOpen() ? <PitchPlanBand /> : null}
           <IndexResearchLink label="see the 23 Nov ChatGPT snapshot for 387 cities" />
           <Compare costs={costs} />
           <Calculator />

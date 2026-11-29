@@ -7,6 +7,8 @@ import { miscEnv } from "@/lib/env";
 import { DEFAULT_LADDER, fmtPrice, formatClosesAt } from "@/lib/ladder";
 import { largerMapsGridsText, largestOneCreditMapsGrid } from "@/lib/cost/credits";
 import { CREDIT_COST, FAIR_USE, PACKS, REFUND_DAYS } from "@/lib/pricing-constants";
+import { pitchPlanOpen } from "@/lib/availability";
+import { PITCH_TIERS } from "@/lib/pitch/rules";
 
 export const metadata: Metadata = {
   title: "Terms of Service",
@@ -120,6 +122,32 @@ export default function TermsPage() {
           <strong>Refunds.</strong> The unused part of a pack is refundable within {REFUND_DAYS} days of purchase. Used credits are not refundable.
         </li>
       </ul>
+
+      {pitchPlanOpen() ? (
+        <>
+          <h2>5a. The pitch plan (monthly)</h2>
+          <p>The pitch plan is a monthly subscription for agencies: white-label prospect reports you can send to local businesses.</p>
+          <ul>
+            <li>
+              {Object.values(PITCH_TIERS).map((t) => `${t.label}: ${t.reports} reports a month for ${usd(t.priceUsd * 100)}`).join("; ")}, plus tax where it applies. Billed in advance each month through Stripe.
+            </li>
+            <li>
+              A report covers a local business that we found in the services and area you set and that showed a visible gap when we checked it, or a business you name yourself. Reports run on our API keys. When no business with a visible gap turns up, that report stays open: we do not promise how many businesses pass the check.
+            </li>
+            <li>
+              <strong>We never contact the businesses.</strong> You decide whether and how to contact them, and you are responsible for following the rules that apply to your outreach, such as anti-spam law.
+            </li>
+            <li>Unused reports roll over one month, then lapse. They also lapse when the plan ends.</li>
+            <li>
+              <strong>Cancel any time</strong> on the Pitch plan page. The plan stays on until the end of the month you paid for, and you are not charged again. If a payment fails, new reports pause until it is paid.
+            </li>
+            <li>
+              <strong>Refunds.</strong> Your first payment of the plan is refunded on request within {REFUND_DAYS} days: email us. Later months are not refunded; cancel before the renewal date to stop the next one.
+            </li>
+            <li>Reports already delivered keep their links and your brand after the plan ends.</li>
+          </ul>
+        </>
+      ) : null}
 
       <h2>6. The free check</h2>
       <p>

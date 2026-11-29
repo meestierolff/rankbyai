@@ -1,9 +1,11 @@
 import { timingSafeEqual } from "node:crypto";
 import { revalidateTag } from "next/cache";
 import { failStalledAudits } from "@/lib/audit/run";
-import { cronEnv } from "@/lib/env";
+import { cronEnv, stripeEnv } from "@/lib/env";
 import { cleanUpFreeChecks } from "@/lib/free-check-public";
 import { chainPitchRun, findActivePlans } from "@/lib/pitch/deliver";
+import { snapshotOf, syncDueSubscriptions } from "@/lib/pitch/subscription";
+import { getStripe } from "@/lib/stripe";
 import { findOpenBatches, processBatch } from "@/lib/prospects/batch";
 import { rebuildRegionalPages } from "@/lib/regional";
 import { runDueSchedules } from "@/lib/schedules";
@@ -43,7 +45,11 @@ export async function GET(request: Request) {
   await Promise.all(batches.map((id) => processBatch(id, 150_000).catch(() => undefined)));
   report.batches_continued = batches.length;
 
-  // 5b. Pitch plans: each active plan opens today's reports in a run of its own.
+  // 5b. Pitch plans: subscriptions whose month is over are checked with Stripe (renewed, paused or
+  // ended), then each active plan opens today's reports in a run of its own.
+  if (stripeEnv.isConfigured()) {
+    report.pitch_subscriptions = await syncDueSubscriptions(admin, async (id) => snapshotOf(await getStripe().subscriptions.retrieve(id))).catch(() => null);
+  }
   const plans = await findActivePlans(50).catch(() => [] as string[]);
   const started = await Promise.all(plans.map((ws) => chainPitchRun(ws, 0)));
   report.pitch_plans_started = started.filter(Boolean).length;

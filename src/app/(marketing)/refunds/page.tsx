@@ -3,6 +3,7 @@ import Link from "next/link";
 import { LegalEmail, LegalEntity } from "@/components/legal-identity";
 import { ProsePage } from "@/components/marketing/page-shell";
 import { PACKS, REFUND_DAYS } from "@/lib/pricing-constants";
+import { pitchPlanOpen } from "@/lib/availability";
 
 export const metadata: Metadata = {
   title: "Refund Policy",
@@ -30,6 +31,9 @@ export default function RefundsPage() {
         </li>
         <li>The lifetime plan is refunded in full.</li>
         <li>For a pack of included scans, the unused part is refunded.</li>
+        {pitchPlanOpen() ? (
+          <li>For the pitch plan (monthly), your first payment is refunded in full; ask by email. Later months are not refunded: cancel any time on the Pitch plan page to stop the next one.</li>
+        ) : null}
         <li>The money goes back through Stripe to the payment method you used.</li>
       </ul>
 
@@ -39,7 +43,7 @@ export default function RefundsPage() {
           Email <LegalEmail /> from the email address you bought with. You do not need to give a reason.
         </li>
         <li>
-          Or use the <strong>Request refund</strong> button on the billing page in the app. It is shown for {REFUND_DAYS} days after each order.
+          Or use the <strong>Request refund</strong> button on the billing page in the app. It is shown for {REFUND_DAYS} days after each order{pitchPlanOpen() ? " (lifetime and packs; for the pitch plan, email us)" : ""}.
         </li>
       </ul>
 

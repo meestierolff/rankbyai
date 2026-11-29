@@ -24,6 +24,9 @@ export const PITCH_MAX_NICHES = 3;
 /** Reports started per UTC day: a month's reports arrive over about five days, and one plan never takes a day's capacity. */
 export const perDay = (reportsPerMonth: number): number => Math.max(1, Math.ceil(reportsPerMonth / 5));
 
+/** Report statuses that use up the month: delivered, or still being made. 'unfilled' and 'failed' do not. */
+export const SLOT_STATUSES_USING = ["queued", "screening", "building", "delivered"] as const;
+
 /** Reports still open this month. `used` = delivered plus those still being made. */
 export const available = (p: { reportsPerMonth: number; rollover: number; used: number }): number => Math.max(0, p.reportsPerMonth + p.rollover - p.used);
 

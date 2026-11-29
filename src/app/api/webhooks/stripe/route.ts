@@ -7,6 +7,8 @@ import { captureServer } from "@/lib/analytics-server";
 import { attributionForWorkspace, recordEvent } from "@/lib/events";
 import { legalEnv, publicEnv } from "@/lib/env";
 import { REFUND_DAYS } from "@/lib/pricing-constants";
+import { snapshotOf } from "@/lib/pitch/subscription";
+import { getStripe } from "@/lib/stripe";
 
 /** Stripe webhook: raw body, signature check, de-duplicated by event id, replay-safe handlers. */
 export async function POST(request: Request) {
@@ -41,12 +43,29 @@ export async function POST(request: Request) {
   try {
     const outcome = await handleStripeEvent(event, {
       admin,
+      // The pitch plan's billing period. Needs read access to subscriptions on the key (docs/SETUP.md);
+      // without it the first month runs from the payment and renewals wait for invoice.paid.
+      getSubscription: async (id) => {
+        try {
+          return snapshotOf(await getStripe().subscriptions.retrieve(id));
+        } catch {
+          return null;
+        }
+      },
       onPurchase: async (p) => {
         await recordEvent("purchase_completed", { key: p.orderId, workspaceId: p.workspaceId, plan: p.productKey, amountCents: p.amountCents, attribution: await attributionForWorkspace(p.workspaceId), props: { seat: p.seat } });
         if (!p.email) return;
         const contact = legalEnv.email() || "the address in the footer";
-        const lines =
-          p.productKey === "lifetime"
+        const pitch = p.productKey === "pitch_10" || p.productKey === "pitch_30";
+        const lines = pitch
+          ? [
+              "Your RankbyAI pitch plan is on.",
+              "",
+              `Finish the setup once (your services, city and brand): ${publicEnv.siteUrl}/app/pitch`,
+              "Your first reports arrive within a day of the setup, a few a day after that.",
+              "Cancel any time under Pitch plan: it stays on until the end of the month you paid for.",
+            ]
+          : p.productKey === "lifetime"
             ? [
                 `You're in. Your RankbyAI lifetime seat is #${p.seat}.`,
                 "",
@@ -64,7 +83,7 @@ export async function POST(request: Request) {
               ];
         await sendEmail({
           to: p.email,
-          subject: p.productKey === "lifetime" ? `RankbyAI lifetime access: seat #${p.seat}` : "Your RankbyAI scan pack",
+          subject: pitch ? "Your RankbyAI pitch plan" : p.productKey === "lifetime" ? `RankbyAI lifetime access: seat #${p.seat}` : "Your RankbyAI scan pack",
           text: [...lines, "", `Questions: ${contact}`].join("\n"),
           // The sender is a no-reply address; "reply to this email" must reach a person.
           replyTo: legalEnv.email() || undefined,

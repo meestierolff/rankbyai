@@ -57,4 +57,14 @@ describe("Pitch plan page", () => {
     expect(html).not.toContain("$0.75"); // the cost cap is ours, not the agency's
     expect(session.after).toBe(before + 1); // the view keeps the month moving
   });
+
+  it("after the plan ends, the delivered reports are still listed", async () => {
+    const deliver = await import("@/lib/pitch/deliver");
+    await deliver.endPitchPlan(u.workspaceId);
+    const { default: Page } = await import("@/app/app/pitch/page");
+    const html = text(renderToStaticMarkup(await Page()));
+    expect(html).toContain("How it works");
+    expect(html).toContain("Your reports (1)");
+    expect(html).toContain("Northgate Family Dental");
+  });
 });

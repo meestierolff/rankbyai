@@ -32,7 +32,7 @@ export async function getCreditBalance(workspaceId: string): Promise<number> {
 
 export interface OrderRow {
   id: string;
-  product_key: "lifetime" | "pack_25" | "pack_100";
+  product_key: "lifetime" | "pack_25" | "pack_100" | "pitch_10" | "pitch_30";
   amount_cents: number;
   tax_cents: number;
   status: "paid" | "refunded" | "partially_refunded";
@@ -52,7 +52,8 @@ export async function getOrders(workspaceId: string): Promise<OrderRow[]> {
   const now = Date.now();
   return ((data ?? []) as Omit<OrderRow, "refundable">[]).map((o) => ({
     ...o,
-    refundable: o.status === "paid" && now - new Date(o.created_at).getTime() <= REFUND_DAYS * 86_400_000,
+    // A pitch plan month is a subscription: it is cancelled (Pitch plan page), not refunded from here.
+    refundable: o.status === "paid" && !o.product_key.startsWith("pitch_") && now - new Date(o.created_at).getTime() <= REFUND_DAYS * 86_400_000,
   }));
 }
 

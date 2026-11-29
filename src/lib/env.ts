@@ -62,6 +62,9 @@ export const stripeEnv = group(
     STRIPE_PRODUCT_LIFETIME: str,
     STRIPE_PRICE_PACK_25: str.optional(),
     STRIPE_PRICE_PACK_100: str.optional(),
+    /** Monthly prices of the pitch plan (scripts/stripe-setup.mjs creates them). */
+    STRIPE_PRICE_PITCH_10: str.optional(),
+    STRIPE_PRICE_PITCH_30: str.optional(),
     STRIPE_TAX_CODE_SAAS: str.optional(),
   },
   () => ({
@@ -69,6 +72,8 @@ export const stripeEnv = group(
     STRIPE_PRODUCT_LIFETIME: process.env.STRIPE_PRODUCT_LIFETIME,
     STRIPE_PRICE_PACK_25: process.env.STRIPE_PRICE_PACK_25,
     STRIPE_PRICE_PACK_100: process.env.STRIPE_PRICE_PACK_100,
+    STRIPE_PRICE_PITCH_10: process.env.STRIPE_PRICE_PITCH_10,
+    STRIPE_PRICE_PITCH_30: process.env.STRIPE_PRICE_PITCH_30,
     STRIPE_TAX_CODE_SAAS: process.env.STRIPE_TAX_CODE_SAAS,
   }),
 );

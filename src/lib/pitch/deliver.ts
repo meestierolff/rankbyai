@@ -5,7 +5,7 @@ import { cronEnv, publicEnv } from "@/lib/env";
 import { resolveCredentials } from "@/lib/keys";
 import { ENGINES } from "@/lib/pricing-constants";
 import { createPlanBatch, discover, processBatch, resolveRows, type BatchRow, type Candidate } from "@/lib/prospects/batch";
-import { addMonth, available, isPitchTier, isSolid, perDay, PITCH_MAX_NICHES, PITCH_RADII, PITCH_SLOT_CAP_USD, PITCH_TIERS, rolloverAfter, type GapVerdict, type PitchTier, type ScreenEvidence } from "./rules";
+import { addMonth, available, isPitchTier, isSolid, perDay, PITCH_MAX_NICHES, PITCH_RADII, PITCH_SLOT_CAP_USD, PITCH_TIERS, rolloverAfter, SLOT_STATUSES_USING, type GapVerdict, type PitchTier, type ScreenEvidence } from "./rules";
 import { reportUpperBoundUsd, screenCandidate, screenUpperBoundUsd } from "./screen";
 
 /**
@@ -39,6 +39,9 @@ export interface PitchPlanRow {
   rollover: number;
   candidates: Record<string, { fetched_at: string; items: Candidate[] }>;
   lease_until: string | null;
+  stripe_subscription_id?: string | null;
+  /** The agency cancelled: the plan stays on until period_end, then ends (lib/pitch/subscription). */
+  cancel_at_period_end?: boolean;
 }
 
 export interface PitchSlotRow {
@@ -62,8 +65,7 @@ export interface PitchSlotRow {
   delivered_at: string | null;
 }
 
-/** Slots that use up the month: delivered, or still being made. */
-const USING = ["queued", "screening", "building", "delivered"] as const;
+const USING = SLOT_STATUSES_USING;
 const CANDIDATES_FRESH_MS = 7 * 86_400_000;
 const RESCREEN_AFTER_MS = 90 * 86_400_000;
 const slotRef = (slotId: string) => `pitch_slot:${slotId}`;
@@ -180,6 +182,7 @@ export async function addNamedSlot(workspaceId: string, input: { name: string; c
   const plan = await getPitchPlan(workspaceId);
   if (!plan || plan.status !== "active") return { ok: false, status: 403, message: "This needs an active pitch plan." };
   if (!setupComplete(plan)) return { ok: false, status: 409, message: "Finish the setup first: your niches, city and agency name." };
+  if (plan.source === "stripe" && new Date(plan.period_end) <= new Date()) return { ok: false, status: 409, message: "This month has ended. New reports open as soon as the renewal payment comes through." };
   const name = input.name.trim();
   const city = input.city.trim();
   if (name.length < 2 || name.length > 120 || city.length < 2 || city.length > 120) return { ok: false, status: 400, message: "Enter the business name and its city." };
@@ -225,7 +228,10 @@ export async function runPitchPlan(workspaceId: string, budgetMs = 200_000, now 
     const open = available({ reportsPerMonth: plan.reports_per_month, rollover: plan.rollover, used: usedOf(slots) });
     const midnight = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
     const startedToday = slots.filter((s) => s.kind === "auto" && s.created_at >= midnight).length;
-    const toOpen = Math.max(0, Math.min(open, perDay(plan.reports_per_month) - startedToday));
+    // A subscription's next month opens only once Stripe confirms the payment (lib/pitch/subscription);
+    // until then the reports already started finish, and no new one opens.
+    const paidUp = plan.source !== "stripe" || new Date(plan.period_end) > now;
+    const toOpen = paidUp ? Math.max(0, Math.min(open, perDay(plan.reports_per_month) - startedToday)) : 0;
     if (toOpen > 0) {
       const autoSoFar = slots.filter((s) => s.kind === "auto").length;
       const rows = Array.from({ length: toOpen }, (_, i) => ({ workspace_id: workspaceId, period_start: plan.period_start, kind: "auto", status: "screening", niche: plan.niches[(autoSoFar + i) % plan.niches.length] }));

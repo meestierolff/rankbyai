@@ -4,12 +4,12 @@ import { MissingEnvError, publicEnv, stripeEnv } from "@/lib/env";
 import { dbAdmin } from "@/lib/db/clients";
 import { getStripe } from "@/lib/stripe";
 import { startCheckout } from "@/lib/checkout";
-import { checkoutOpen, packsOpen } from "@/lib/availability";
+import { checkoutOpen, packsOpen, pitchPlanOpen } from "@/lib/availability";
 import { attributionForWorkspace, attributionFromHeaders, recordEvent } from "@/lib/events";
 import { CHECK_COOKIE, claimCheckBusiness, firstGridCookieLine, readCookie } from "@/lib/free-check-public";
 
 const Body = z.object({
-  product_key: z.enum(["lifetime", "pack_25", "pack_100"]),
+  product_key: z.enum(["lifetime", "pack_25", "pack_100", "pitch_10", "pitch_30"]),
   expected_price_cents: z.number().int().positive().optional(),
   /** Started from a free-check result: copy that business into this workspace for the first grid. */
   from_check: z.boolean().optional(),
@@ -32,7 +32,11 @@ export async function POST(request: Request) {
     if (!checkoutOpen()) {
       return Response.json({ error: "payments_not_open", message: "Checkout is not open yet. Nothing was charged." }, { status: 503 });
     }
-    if (parsed.data.product_key !== "lifetime" && !packsOpen()) {
+    const pitch = parsed.data.product_key === "pitch_10" || parsed.data.product_key === "pitch_30";
+    if (pitch && !pitchPlanOpen()) {
+      return Response.json({ error: "plan_not_open", message: "The pitch plan is not on sale yet. Nothing was charged." }, { status: 503 });
+    }
+    if (!pitch && parsed.data.product_key !== "lifetime" && !packsOpen()) {
       return Response.json({ error: "packs_not_open", message: "Scan packs are not open yet. Nothing was charged." }, { status: 503 });
     }
     const result = await startCheckout(
@@ -53,6 +57,8 @@ export async function POST(request: Request) {
           lifetimeProductId: env.STRIPE_PRODUCT_LIFETIME,
           pack25PriceId: env.STRIPE_PRICE_PACK_25,
           pack100PriceId: env.STRIPE_PRICE_PACK_100,
+          pitch10PriceId: env.STRIPE_PRICE_PITCH_10,
+          pitch30PriceId: env.STRIPE_PRICE_PITCH_30,
         },
       },
     );

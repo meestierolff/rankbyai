@@ -1,5 +1,6 @@
 import type Stripe from "stripe";
 import type { Db } from "@/lib/db/clients";
+import { isPitchTier, PITCH_TIERS, type PitchTier } from "@/lib/pitch/rules";
 import { PACKS, type PackKey } from "@/lib/pricing-constants";
 
 /**
@@ -10,7 +11,7 @@ import { PACKS, type PackKey } from "@/lib/pricing-constants";
  * (`expectedPriceCents`) and the database decides, under a row lock, whether that
  * is still the price. If not → 409 price_changed and the buyer confirms the new one.
  */
-export type ProductKey = "lifetime" | PackKey;
+export type ProductKey = "lifetime" | PackKey | PitchTier;
 
 export interface CheckoutInput {
   userId: string;
@@ -26,7 +27,7 @@ export interface CheckoutDeps {
   admin: Db;
   stripe: { checkout: { sessions: Pick<Stripe.Checkout.SessionResource, "create" | "retrieve"> } };
   siteUrl: string;
-  products: { lifetimeProductId: string; pack25PriceId?: string; pack100PriceId?: string };
+  products: { lifetimeProductId: string; pack25PriceId?: string; pack100PriceId?: string; pitch10PriceId?: string; pitch30PriceId?: string };
   now?: () => Date;
 }
 
@@ -190,7 +191,59 @@ async function startPack(input: CheckoutInput, deps: CheckoutDeps, key: PackKey)
   }
 }
 
+/**
+ * The pitch plan's checkout, as a monthly subscription (slice B). Subscription mode differs from the
+ * one-time payment above (Stripe API reference, read 29 Nov 2026): `customer_creation`,
+ * `invoice_creation` and `payment_intent_data` are payment-mode only. Stripe creates the customer and
+ * the invoices itself, and our marker goes on the subscription through `subscription_data.metadata`,
+ * so renewals and cancellations can be tied back to this workspace.
+ */
+export function subscriptionParams(input: CheckoutInput, deps: CheckoutDeps, metadata: Record<string, string>, priceId: string): Stripe.Checkout.SessionCreateParams {
+  const now = deps.now?.() ?? new Date();
+  const params: Stripe.Checkout.SessionCreateParams = {
+    mode: "subscription",
+    automatic_tax: { enabled: true },
+    billing_address_collection: "required",
+    tax_id_collection: { enabled: true },
+    allowed_payment_method_types: ["card", "link"],
+    allow_promotion_codes: false,
+    metadata,
+    subscription_data: { metadata },
+    line_items: [{ quantity: 1, price: priceId }],
+    success_url: `${deps.siteUrl}/app/thanks?session_id={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${deps.siteUrl}/app/pitch`,
+    expires_at: Math.floor(now.getTime() / 1000) + SESSION_MINUTES * 60,
+  };
+  if (input.stripeCustomerId) {
+    params.customer = input.stripeCustomerId;
+    params.customer_update = { address: "auto", name: "auto" };
+  } else {
+    params.customer_email = input.email;
+  }
+  return params;
+}
+
+async function startPitch(input: CheckoutInput, deps: CheckoutDeps, tier: PitchTier): Promise<CheckoutResult> {
+  const priceId = tier === "pitch_10" ? deps.products.pitch10PriceId : deps.products.pitch30PriceId;
+  if (!priceId) return { status: 503, body: { error: "plan_not_configured", message: `Set ${tier === "pitch_10" ? "STRIPE_PRICE_PITCH_10" : "STRIPE_PRICE_PITCH_30"}.` } };
+  // One subscription per workspace: a second one would bill twice for one plan.
+  const { data: plan } = await deps.admin.from("pitch_plans").select("status, source").eq("workspace_id", input.workspaceId).maybeSingle<{ status: string; source: string }>();
+  if (plan?.source === "stripe" && plan.status !== "canceled") {
+    return { status: 409, body: { error: "already_subscribed", message: "This workspace already has a pitch plan. Manage it under Pitch plan." } };
+  }
+  const minuteBucket = Math.floor((deps.now?.() ?? new Date()).getTime() / 60_000);
+  const metadata = { app: CHECKOUT_APP, workspace_id: input.workspaceId, user_id: input.userId, product_key: tier };
+  try {
+    const session = await deps.stripe.checkout.sessions.create(subscriptionParams(input, deps, metadata, priceId), { idempotencyKey: `checkout:${input.userId}:${tier}:${minuteBucket}` });
+    if (!session.url) throw new Error("no session url");
+    return { status: 200, body: { url: session.url, price_cents: PITCH_TIERS[tier].priceUsd * 100, session_id: session.id } };
+  } catch {
+    return { status: 502, body: { error: "stripe_error", message: "The payment page could not be created. You were not charged." } };
+  }
+}
+
 export async function startCheckout(input: CheckoutInput, deps: CheckoutDeps): Promise<CheckoutResult> {
   if (input.productKey === "lifetime") return startLifetime(input, deps);
+  if (isPitchTier(input.productKey)) return startPitch(input, deps, input.productKey);
   return startPack(input, deps, input.productKey);
 }

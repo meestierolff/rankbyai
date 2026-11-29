@@ -19,7 +19,7 @@ Where the design handoff and the build brief disagree, the brief wins on content
 
 ## Pitch plan, slice A: monthly pre-screened white-label prospect reports (29 Nov 2026)
 
-**Status: PR open, not merged or deployed. Not on sale: a plan is switched on per agency from `/admin` (slice B adds the Stripe subscription). Needs migration 0021 on both Neon branches (and both Data API caches refreshed) before deploy.**
+**Status: LIVE since 29 Nov 2026 (PR #30; production `dpl_36SrFhScpjebg1f8RtUTC5qbqSJD`, `rankbyai-no40whhss`, together with #29; migrations 0020 + 0021 on both Neon branches, Data API caches refreshed; rollback target `dpl_H41gEhiExKLbvJBqN5FoqyrGVHxG`). Not on sale: a plan is switched on per agency from `/admin` (slice B adds the Stripe subscription). No plan is switched on yet: the classifier refused writing the owner's plan row into production directly, so the owner switches it on from `/admin`.**
 
 - What it does (conversion brief 2b): once set up (services, city, radius, the agency's name/colour/website/logo URL), a plan opens `reports_per_month` reports a month, a few a day (`perDay`: 2 for Pitch 10, 6 for Pitch 30). An automatic report screens solid businesses (rated 4.0+, 10+ reviews, a website) from a search of the niche and city until one shows a visible gap, then builds an ordinary prospect report for it (`createPlanBatch`): AI 3×3 + Maps 7×7 + quick audit at the plan's radius. The agency can name a business for any report (no screen). Unused reports roll over one month, carried-over ones used first (`rolloverAfter`).
 - Gap rule (`src/lib/pitch/rules.ts`): a Maps 3×3 at the plan's radius (live), then one AI point (three engines) where Maps was weakest. Passes when out of the Maps top 3 at 3+ of the 8 outer points, or named by at most 1 of the assistants that answered (2+ must answer).
@@ -32,7 +32,7 @@ Where the design handoff and the build brief disagree, the brief wins on content
 
 ## Google Maps lookups widen where the close view shows too few businesses (29 Nov 2026)
 
-**Status: PR open, not merged or deployed. Needs migration 0020 on both Neon branches (and both Data API caches refreshed) before deploy.**
+**Status: LIVE since 29 Nov 2026 (PR #29, deployed with #30 as `dpl_36SrFhScpjebg1f8RtUTC5qbqSJD`; migration 0020 on both Neon branches, caches refreshed). Curl-verified after deploy; no runtime errors.**
 
 - Why: at zoom 15 with `search_places` off, Google Maps searches only a few kilometres around a point. Wide grids came back empty (production 15-mile grid: 114 of 225 points; 2-mile grids: 6% empty, 12% with 1–2 results), and an empty point counted as failed: the scan showed "partial" and, under 80% done, an included scan refunded its credit. Measured in `docs/vendor-api-notes.md` (g2).
 - Rule (`src/lib/scans/maps-zoom.ts`): ask at 15z; while fewer than 3 businesses show, ask again at 13z, then 11z. A point with 3 or more at 15z is never asked again. Live lookups, queued tasks (polling and pingback) and the estimate follow it; house scans stop widening at the scan's cost cap; the estimate's upper bound is three lookups per point.

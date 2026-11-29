@@ -134,6 +134,8 @@ export interface ReportView {
     pointsDone: number;
     pointsFailed: number;
     pointsSkipped: number;
+    /** Points searched over a wider area because the close view showed fewer than 3 businesses (lib/scans/maps-zoom). */
+    pointsWidened?: number;
     /** Businesses in the Maps top 3 most often (stored summary). */
     competitors: { name: string; top3Points: number }[];
     /** Free check: one point only. */

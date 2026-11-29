@@ -1,3 +1,4 @@
+import { wasWidened } from "./maps-zoom";
 import type { Engine } from "@/lib/pricing-constants";
 import { namesMatch, normalizeName } from "./match";
 import { domainOf } from "./parse";
@@ -125,6 +126,8 @@ export interface MapsPointRow {
   /** Where the point is; needed for the top-3 reach, absent in older callers. */
   lat?: number;
   lng?: number;
+  /** Google Maps zoom the point was asked at (null = 15, before it was recorded; lib/scans/maps-zoom). */
+  zoom?: number | null;
 }
 
 export interface MapsSummary {
@@ -147,6 +150,10 @@ export interface MapsSummary {
   top3_reach_mi?: number | null;
   /** True when the reach is the grid's edge: the real reach is at least that. */
   top3_reach_at_least?: boolean;
+  /** Points searched over a wider area because the close view showed too few businesses (lib/scans/maps-zoom). Absent on older scans. */
+  points_widened?: number;
+  /** Points where Google Maps showed no business at all, even over the widest area. Absent on older scans. */
+  points_empty?: number;
 }
 
 export const NOT_RANKED = 21;
@@ -241,6 +248,8 @@ export function summarizeMaps(allRows: MapsPointRow[], businessName: string, pin
     points_skipped: allRows.length - pointRows.length,
     points_done: done.length,
     points_failed: pointRows.filter((p) => p.status === "failed").length,
+    points_widened: done.filter((p) => wasWidened(p.zoom)).length,
+    points_empty: done.filter((p) => (p.top ?? []).length === 0).length,
     avg_rank: round(avg(ranks), 1),
     top3_share: done.length ? round(top3 / done.length) : null,
     top3_points: top3,

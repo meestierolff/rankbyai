@@ -289,6 +289,7 @@ export function assembleMaps(scan: MapsScanInput, points: MapsPoint[]): NonNulla
     points,
     avgRank: sum.avg_rank ?? null,
     ...counts,
+    pointsWidened: sum.points_widened ?? 0,
     competitors: (sum.top_competitors ?? []).filter((c) => c.top3_points > 0).slice(0, 6).map((c) => ({ name: c.name, top3Points: c.top3_points })),
     single: null,
   };

@@ -457,6 +457,21 @@ Price per business profile: Standard $0.0015, Priority $0.003, **Live $0.0054** 
 
 Multipliers: `depth` adds one base price per extra 100 results (rounded up); `calculate_rectangles` ×2; ×5 "if the keyword contains a search operator". "Retrieving the results of a queued task is also free; you only pay when the task is set."
 
+### (g2) Maps zoom and empty areas — MEASURED 29 Nov 2026
+
+Live lookups (`maps/live/advanced`, `search_places: false`), `tests/live/maps-zoom-live.test.ts`, about $0.10 in all over three runs (the first run's output was lost). "Empty" = the task answered `No Search Results.`
+
+| Where | 15z (old fixed view) | Wider views |
+|---|---|---|
+| 4 empty points of a production 15-mile 15×15, "seo agency", Taylor Mill KY | empty 4/4; `search_places: true` also empty 4/4 | 13z results at 3/4 (business #1 at 2.1 mi east); 11z results at 4/4, but the same point drops the business to #20 (the view covers the whole metro) |
+| Pin and two outer corners of the same grid | 1 result each; one corner's single result is 2,336 miles away | 13z: 9–20 local results; the business stays #1 at the pin |
+| Dentist, 10 mi north of downtown Austin | 20 results | 14z and 13z: same top 10; 12z: 90% the same |
+| Dermatologist, 10 mi east of downtown Austin | empty | 14z and 13z empty; 12z 20 results (nearest 6 mi) |
+
+Production before the change: 2-mile grids had 42 of 659 points empty (6%) and 77 with 1–2 results (12%); the one 15-mile grid had 114 of 225 empty.
+
+Rule since 29 Nov 2026 (`src/lib/scans/maps-zoom.ts`): ask at 15z; while the view shows fewer than 3 businesses, ask again at 13z, then 11z. A point that shows 3 or more at 15z is never asked again, so dense areas and earlier full points stay comparable. The zoom of the stored answer is kept per point (`scan_points.zoom`); compare skips one-to-one deltas across different zooms. A point empty at 11z is stored as done with no businesses, not as failed. Wider lookups stop at a house scan's cost cap; the estimate's upper bound is three lookups per point.
+
 ### (h) Bonus — AI Optimization "LLM Responses"
 
 Exists: "LLM Responses API enables real-time generation of structured responses from leading LLMs, including ChatGPT, Claude, Gemini, and Perplexity". Paths follow `/v3/ai_optimization/{chat_gpt|claude|gemini|perplexity}/llm_responses/{live|task_post|task_get|tasks_ready|models}`.

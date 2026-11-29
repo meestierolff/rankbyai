@@ -93,6 +93,8 @@ export interface MapsTaskSpec {
   keyword: string;
   lat: number;
   lng: number;
+  /** Map zoom of the searched area (default 15; lib/scans/maps-zoom widens it where few businesses show). */
+  zoom?: number;
   /** ISO code of the business's country: sets the results language (English when unknown). */
   country?: string | null;
   tag: string;
@@ -108,7 +110,7 @@ export async function postMapsTasks(creds: DfsCreds, specs: MapsTaskSpec[], mode
       headers: auth(creds),
       body: specs.map((s) => ({
         keyword: s.keyword,
-        location_coordinate: coord(s.lat, s.lng),
+        location_coordinate: coord(s.lat, s.lng, s.zoom),
         language_code: languageCodeFor(s.country),
         depth: 20,
         priority: mode === "priority" ? 2 : 1,
@@ -131,8 +133,9 @@ export async function postMapsTasks(creds: DfsCreds, specs: MapsTaskSpec[], mode
 /**
  * One live Maps lookup (about 6 seconds). At a coordinate, or across a whole country. `country` sets the
  * results language and, without a coordinate, the country searched (an explicit `locationCode` wins).
+ * `zoom` (default 15) sets the searched area at a coordinate; `searchPlaces` stays off unless asked.
  */
-export async function mapsLive(creds: DfsCreds, spec: { keyword: string; lat?: number; lng?: number; country?: string | null; locationCode?: number; depth?: number }): Promise<{ items: MapsItem[]; costUsd: number }> {
+export async function mapsLive(creds: DfsCreds, spec: { keyword: string; lat?: number; lng?: number; zoom?: number; searchPlaces?: boolean; country?: string | null; locationCode?: number; depth?: number }): Promise<{ items: MapsItem[]; costUsd: number }> {
   const env = assertOk(
     await providerFetch<DfsEnvelope<{ items?: RawMapsItem[] }>>(`${BASE}/serp/google/maps/live/advanced`, {
       provider: "dataforseo",
@@ -140,7 +143,7 @@ export async function mapsLive(creds: DfsCreds, spec: { keyword: string; lat?: n
       body: [
         {
           keyword: spec.keyword,
-          ...(spec.lat != null && spec.lng != null ? { location_coordinate: coord(spec.lat, spec.lng), search_places: false } : { location_code: spec.locationCode ?? locationCodeFor(spec.country) }),
+          ...(spec.lat != null && spec.lng != null ? { location_coordinate: coord(spec.lat, spec.lng, spec.zoom), search_places: spec.searchPlaces ?? false } : { location_code: spec.locationCode ?? locationCodeFor(spec.country) }),
           language_code: languageCodeFor(spec.country),
           depth: spec.depth ?? 20,
         },

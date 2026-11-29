@@ -398,6 +398,7 @@ export function openApiSpec(siteUrl: string) {
         ScanPoint: obj({
           idx: { type: "integer", description: "Number of the point within the grid; `row` and `col` give its position." }, row: { type: "integer" }, col: { type: "integer" }, lat: { type: "number" }, lng: { type: "number" }, label: nullable("string", { description: "AI scans: the neighbourhood or place name used for this point." }),
           rank: nullable("integer", { description: "Maps scans: the business's rank at this point; null when it is not in the results read there." }), top: { type: ["array", "null"], items: { type: "object" }, description: "Maps scans: up to 20 leading results at this point, each with rank, name, domain, rating and reviews." },
+          zoom: nullable("integer", { description: "Maps scans: the Google Maps zoom of the lookup. 15 is the close view; 13 or 11 where the close view showed fewer than 3 businesses and the point was searched over a wider area. Null on points stored before 29 Nov 2026 (asked at 15)." }),
           status: { type: "string", enum: ["pending", "posted", "done", "failed", "skipped"], description: "skipped: left out with skip_points; never looked up." }, error: nullable("string"),
         }, ["idx", "row", "col", "lat", "lng", "status"]),
         AiSample: obj({

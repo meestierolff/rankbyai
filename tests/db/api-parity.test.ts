@@ -184,7 +184,8 @@ describe("REST: money", () => {
     }
     // The Maps 3×3 estimate from the report: 9 points at $0.0012 is $0.0108, not 0.010799999999999999.
     expect(estimates[0].body.estimate.totalUsd).toBe(0.0108);
-    expect(estimates[0].body.estimate).toMatchObject({ highUsd: 0.0108, basis: "published prices", credits: 1 });
+    // Upper bound: every point asked at all three zooms (lib/scans/maps-zoom).
+    expect(estimates[0].body.estimate).toMatchObject({ highUsd: 0.0324, basis: "published prices", credits: 1 });
     expect(estimates[0].body.estimate.lines[0].provider).toBe("dataforseo");
     // Only the business lookup (and the Fix Kit) still carry the old snake_case name.
     expect(estimates[7].body.estimate.total_usd).toBe(estimates[7].body.estimate.totalUsd);

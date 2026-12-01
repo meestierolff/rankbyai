@@ -32,6 +32,8 @@ const SHORT_TITLE: Record<string, string> = {
   "/blog/how-to-show-up-in-chatgpt": "Show up in ChatGPT",
   "/local-rank-tracker": "Local Rank Tracker",
   "/ai-rank-tracker": "AI Rank Tracker",
+  // Keeps the footer link as it was when the page title changed (1 Dec 2026).
+  "/alternatives/brightlocal": "BrightLocal Alternative",
   "/alternatives/local-viking": "Local Viking Alternative",
   "/alternatives/peec-ai": "Peec AI Alternative",
   "/alternatives/profound": "Profound Alternative",

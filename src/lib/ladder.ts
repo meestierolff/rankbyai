@@ -87,4 +87,13 @@ export function formatClosesAt(iso: string): string {
   return `${date} at ${time} UTC`;
 }
 
+/** "16 Dec 2026" and "13:00 UTC": the close date in the compact form used inside table cells. */
+export function closesAtShort(iso: string): { date: string; time: string } {
+  const d = new Date(iso);
+  return {
+    date: d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }),
+    time: `${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC", hour12: false })} UTC`,
+  };
+}
+
 export const fmtPrice = (usd: number) => (Number.isInteger(usd) ? `$${usd}` : `$${usd.toFixed(2)}`);

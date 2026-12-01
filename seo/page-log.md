@@ -1,5 +1,40 @@
 # Public page release log
 
+## 1 December 2026 — BrightLocal alternatives page refreshed
+
+- Status: shipped. Production release approved by Mees in the implementation session.
+- Vercel deployment: `dpl_2JAzddd4DbPVjATqsuRpUBP8UokF` (READY), aliased to
+  https://rankbyai.live. Deployed via CLI from a clean worktree of `64479d4` (PR #34).
+  Rollback target: `dpl_8jGFXE9oKLT6Tg4jvUuvK9FqzpA7`.
+- URL unchanged: `/alternatives/brightlocal`, self canonical, still in the sitemap
+  (lastmod 2026-12-01). Article dateModified 2026-12-01; datePublished stays 2026-11-17.
+- New title (without the " | RankbyAI" suffix, 494 px), meta, H1 and two-paragraph opening;
+  entity line before the sample grid; primary button relabelled, still `/#free-check`.
+- New H2 "BrightLocal alternatives and competitors at a glance" (`#at-a-glance`):
+  BrightLocal as the reference row, then seven alternatives A–Z with the published price
+  read on each vendor's pricing page on 1 Dec 2026, a method note and three H3 answers.
+  Side-by-side table: only the price row re-dated. FAQs 3 → 6, all in FAQPage.
+- Vendor recheck on 1 Dec 2026: BrightLocal, Local Falcon and Localo matched. Local
+  Dominator's pricing page was read in a browser, so its cell now holds the monthly
+  prices. whitespark.ca/pricing/ 301-redirected to a malformed address that afternoon, so
+  the Whitespark figures rest on the morning read. Local Viking and Semrush Local stay
+  "See their site". Localo's figures include a Black Friday offer ending 2 Dec 2026:
+  re-check after it ends.
+- No in-body links added on other pages. The footer label stays "BrightLocal Alternative";
+  related-page links elsewhere now show the new H1.
+
+Validation: TypeScript, lint, `next build` and 11 new page tests passed (the full unit
+suite passed except 12 env-dependent tests unrelated to this page). After Vercel reported
+READY, the live page returned 200 with the new title, meta, H1, both opening paragraphs,
+the entity line, all eight table rows in A–Z order, the RankbyAI row from the live offer
+("4 of 5 left", "16 Dec 2026"), all eight H2s and three H3s, six visible FAQs matching
+FAQPage, Article dateModified 2026-12-01, and no AggregateRating. OG and Twitter images
+returned 1200×630 PNGs. `/`, `/pricing`, `/free-check`, `/brightlocal-vs-whitespark`,
+`/alternatives/local-falcon`, `/blog/brightlocal-pricing` and
+`/local-falcon-vs-brightlocal` kept status 200 and their titles. No error log entries for
+the deployment in the first minutes. Search-console comparison is due 28 days after
+release; no traffic impact claimed.
+
 ## 28 November 2026 — AI citation workflow guide shipped (unlisted)
 
 - Status: shipped, unlisted. Production release approved by Mees in the implementation session.

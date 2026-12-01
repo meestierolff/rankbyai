@@ -12,7 +12,7 @@
  * The homepage, calculator and pricing scenario use COMPETITORS in pricing-constants.ts (its own date);
  * this file is only for the comparison tables, so a change here never moves the homepage numbers.
  */
-import { MAPS_GRID_RANGE } from "@/lib/pricing-constants";
+import { AI_GRID_SIZES, MAPS_GRID_RANGE } from "@/lib/pricing-constants";
 
 export const VERIFIED_ON = "20 Nov 2026";
 
@@ -301,4 +301,111 @@ export const BRIGHTLOCAL_VS_WHITESPARK: FactTable = {
   ],
   footnote:
     "Figures from each vendor's own public pages, read on 24 November 2026 (cells marked 20 Nov 2026 were read on 20 November 2026). Prices in US dollars, as listed. Plans change, so check the vendor page before buying. “No mention found” means the pages we read say nothing about it, not that the product lacks it. We make RankbyAI.",
+};
+
+// ───────────────────── BrightLocal alternatives at a glance (/alternatives/brightlocal) ─────────────────────
+// One row per tool, listed A–Z under BrightLocal as the reference row. Its own check date, kept out of
+// FACTS so a change here never re-dates the other comparison pages. The price column was read on each
+// vendor's public pricing page on `checkedOn`; a cell read on another day carries `readOn`.
+
+/** RankbyAI's price summary in a tool row: built from the live offer and pack prices at render time, never written down here. */
+export const OUR_LIVE_OFFER = "rankbyai-live-offer" as const;
+
+export interface ToolTable {
+  /** Accessible name of the table. */
+  caption: string;
+  /** Main check date of the price column, e.g. "1 Dec 2026". */
+  checkedOn: string;
+  /** Column headings after "Tool". */
+  columns: string[];
+  rows: { tool: string; note?: string; ours?: boolean; cells: (DatedCell | typeof OUR_LIVE_OFFER)[] }[];
+}
+
+const LD = { pricing: "https://www.localdominator.co/pricing" };
+const LOCALO = { pricing: "https://localo.com/pricing" };
+
+export const BRIGHTLOCAL_ALTERNATIVES: ToolTable = {
+  caption: "BrightLocal and seven alternatives, A–Z",
+  checkedOn: "1 Dec 2026",
+  columns: ["Main job", "Published price (checked 1 Dec 2026, vendor page)", "AI answers", "One real drawback"],
+  rows: [
+    {
+      tool: "BrightLocal", note: "for reference",
+      cells: [
+        { text: "Full local SEO suite: rankings, Local Search Grid, citations, reviews, white-label reports" },
+        { text: "Track, 1 location: $41/mo billed monthly or $369/yr ($31/mo). Manage, 1 location: $54/mo or $485/yr. Grow, 1 location: $65/mo or $584/yr. Track, 6–10 locations: $83/mo or $747/yr.", sources: [BL.pricing] },
+        { text: "Local AI Visibility Tracker in every plan (AI Overviews, AI Mode, ChatGPT), up to 20 prompts per location", sources: [BL.ai], readOn: "20 Nov 2026" },
+        { text: "Price rises with the number of locations" },
+      ],
+    },
+    {
+      tool: "Local Dominator",
+      cells: [
+        { text: "Google Maps geo-grid tracking on credits" },
+        // Read in a browser on 1 Dec 2026 (the brief's own fetch that morning hit a bot check). Monthly rates
+        // only: the yearly rates for Pro and Powerhouse carried a Black Friday offer that day.
+        { text: "Billed monthly: Lite $39/mo (5,000 credits a month), Advanced $59/mo (10,000), Pro $97/mo (30,000), Powerhouse $197/mo (65,000). Lite $33/mo and Advanced $49/mo billed yearly.", sources: [LD.pricing] },
+        { text: "See their site", unknown: true },
+        { text: "Credit-based, so cost depends on grid size and frequency" },
+      ],
+    },
+    {
+      tool: "Local Falcon",
+      cells: [
+        { text: "Map grids for Google and Apple Maps, AI answers on a grid" },
+        {
+          text: "Monthly: Starter $24.99 (7,500 credits), Basic $49.99 (15,150), Pro $99.99 (31,250), Premium $199.99 (63,150). Yearly: $299.88, $599.88, $1,199.88, $2,399.88. Extra pay-as-you-go credits $0.05 each, and those do not expire. 1 credit = 1 grid point.",
+          sources: [LF.pricing],
+        },
+        { text: "ChatGPT, AI Overviews, AI Mode, Gemini, Grok (its AI search page, read 20 Nov 2026)", sources: [LF.ai] },
+        { text: "Credits on a monthly plan expire at the end of each month; credits on a yearly plan expire at the end of the year (its pricing FAQ)", sources: [LF.pricing] },
+      ],
+    },
+    {
+      tool: "Local Viking",
+      cells: [
+        { text: "Google Business Profile management with a GeoGrid" },
+        { text: "See their site", unknown: true },
+        { text: "See their site", unknown: true },
+        { text: "See their site", unknown: true },
+      ],
+    },
+    {
+      tool: "Localo",
+      cells: [
+        { text: "Local SEO for single businesses and agencies: profile tasks, posts, reviews" },
+        { text: "Single Business $39/mo and Pro $149/mo, both billed yearly, shown with a “−30%” and “2 months free” Black Friday offer on 1 Dec 2026. Regular price: See their site.", sources: [LOCALO.pricing] },
+        { text: "See their site", unknown: true },
+        { text: "The price shown on 1 Dec includes a promotion; re-check after it ends" },
+      ],
+    },
+    {
+      tool: "RankbyAI", note: "ours", ours: true,
+      cells: [
+        { text: "AI answers and Maps rank on the same grid points, Local AI Audit, white-label prospect reports, API + MCP" },
+        OUR_LIVE_OFFER,
+        { text: `ChatGPT, Perplexity, Gemini through their official APIs, grids up to ${AI_GRID_SIZES.at(-1)}×${AI_GRID_SIZES.at(-1)}` },
+        { text: "No citation building or review management; you bring your own API keys or buy credits" },
+      ],
+    },
+    {
+      tool: "Semrush Local",
+      cells: [
+        { text: "Local toolkit (listings, map rank tracker) inside the Semrush platform" },
+        // An internal page: rendered as a link on this site, not as a vendor source.
+        { text: "See their site. Our notes:", sources: ["/blog/semrush-map-rank-tracker"], unknown: true },
+        { text: "See their site", unknown: true },
+        { text: "Sits inside a wider Semrush subscription" },
+      ],
+    },
+    {
+      tool: "Whitespark",
+      cells: [
+        { text: "Separate tools: Local Ranking Grids, Local Rank Tracker, Citation Finder, Reputation Builder, plus services" },
+        { text: "Local Ranking Grids from $10/mo; Local Rank Tracker $14–$200/mo; Local Citation Finder $33–$149/mo; Reputation Builder $79/mo per location.", sources: [WS.pricing] },
+        { text: "See their site", unknown: true },
+        { text: "You buy and manage several tools to match one suite (its own choice not to force a bundle)" },
+      ],
+    },
+  ],
 };

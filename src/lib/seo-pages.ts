@@ -15,7 +15,7 @@
  *  - One URL per intent. Close variants are covered in the text and FAQ, and redirect here (next.config.ts).
  */
 import { LOCAL_SEO_AUDIT_PAGE } from "@/lib/local-seo-audit-page";
-import { BRIGHTLOCAL_VS_WHITESPARK, WS, type FactTable, type Row, type Vendor } from "@/lib/competitors";
+import { BRIGHTLOCAL_ALTERNATIVES, BRIGHTLOCAL_VS_WHITESPARK, WS, type FactTable, type Row, type ToolTable, type Vendor } from "@/lib/competitors";
 import { MAPS_GRID_RANGE, MAPS_GRID_SIZES } from "@/lib/pricing-constants";
 
 /** Running text: plain, or a link. An href starting with "/" is a page on this site; anything else opens the vendor's page. */
@@ -31,19 +31,40 @@ export interface SeoPage {
   slug: string;
   eyebrow: string;
   title: string;
+  /** Show `title` as is, without the layout's " | RankbyAI" suffix (when the suffix would push it past ~580 px in results). */
+  titleAbsolute?: boolean;
   description: string;
   h1: string;
   /** Answer-first opening: the direct answer to the search, in two or three sentences. Holds the page's main phrase. */
   answer: string;
+  /** A second opening paragraph, right under `answer`. */
+  answerNote?: string;
   showSampleGrid?: boolean;
+  /**
+   * A section between the sample grid and the main table: one row per tool (lib/competitors.ts), a note on
+   * how it was checked, then short answers under H3s. In `questions`, "{ourOnce}" becomes the live price
+   * ("$29 once"), or "a one-time payment" when the offer cannot be read.
+   */
+  glance?: { h2: string; id: string; intro: string; table: ToolTable; method: string; questions: { h3: string; answer: string }[] };
   /** Audit product page: demo before copy, live pricing and software schema. */
   showSampleAudit?: boolean;
   /** A static result preview, explicitly labelled when it contains example data. */
   resultPreview?: { src: string; alt: string; width: number; height: number; caption: string };
   /** When supplied, this is the article's single primary CTA. */
   ctaLabel?: string;
+  /** Replaces only the text of the opening button; its arrow and the closing "Run a free check" button stay. */
+  heroCtaLabel?: string;
   socialTitle?: string;
-  table?: { caption: string; columns: Vendor[]; rows?: Row[] };
+  /** Text of the title social card when it differs from the H1. */
+  ogCard?: { title: string; footer: string };
+  table?: {
+    caption: string; columns: Vendor[]; rows?: Row[];
+    /**
+     * This page's own dated price row: its label and the line under the table. RankbyAI's cell then also
+     * shows the seats left and the close date from the live offer. Other pages keep the shared row.
+     */
+    priceCheck?: { label: string; footnote: string };
+  };
   /** A table with its own rows and dates (lib/competitors.ts), used instead of `table`. */
   factTable?: FactTable;
   /** Paragraphs right under the table and its footnote. */
@@ -56,7 +77,7 @@ export interface SeoPage {
   schemaType?: "Article" | "WebPage";
   /** A two-column social card instead of the title card (lib/og.tsx ogVersusCard). */
   og?: { columns: { name: string; line: string }[]; footer: string };
-  sections: { h2: string; id?: string; body: Block[] }[];
+  sections: { h2: string; id?: string; eyebrow?: string; body: Block[] }[];
   faqs: { q: string; a: string }[];
   related: string[];
   /** Last real edit (sitemap lastmod, "Updated" line). */
@@ -119,20 +140,46 @@ export const SEO_PAGES: SeoPage[] = [
   },
   {
     path: "/alternatives/brightlocal", group: "alternatives", slug: "brightlocal", eyebrow: "Alternatives",
-    title: "BrightLocal Alternative: Pay Once, Scans at Cost",
-    description: "How RankbyAI compares with BrightLocal for AI visibility and Google Maps grids: a lifetime seat with scans at cost versus monthly plans by location.",
-    h1: "A BrightLocal alternative without the monthly plan",
+    // 597 px with " | RankbyAI" (20px Arial, measured 1 Dec 2026), so the title stands alone at 494 px.
+    title: "BrightLocal Alternatives & Competitors, Prices Checked", titleAbsolute: true,
+    description: "7 BrightLocal alternatives compared on price, Maps grids and AI answers. Every price read on the vendor's own page, dated 1 Dec 2026.",
+    h1: "BrightLocal alternatives and competitors, compared",
     answer:
-      "RankbyAI is a BrightLocal alternative for agencies whose main need is to see where AI assistants and Google Maps recommend a client, and to win new clients with that evidence. You pay once, then run scans at cost on your own API keys. BrightLocal is a broader local SEO suite sold as monthly plans by number of locations, with a Local AI Visibility Tracker included in every plan.",
+      "The main BrightLocal alternatives are Local Falcon and Local Dominator for Google Maps grids, Whitespark for tools bought one by one, Localo for single businesses, Local Viking for Google Business Profile work, Semrush's Local toolkit inside Semrush, and RankbyAI for AI answers on a map grid. Which one fits depends on the job: BrightLocal is a full suite (rankings, citations, reviews, reports) billed monthly by number of locations; most alternatives do one or two of those jobs.",
+    answerNote:
+      "RankbyAI is our product. It fits agencies that mainly need proof of where ChatGPT, Perplexity, Gemini and Google Maps recommend a client, and it does not build citations or manage reviews.",
+    heroCtaLabel: "Run a free check: see who ChatGPT, Perplexity and Gemini name at 9 points around your client",
+    entity: () => "RankbyAI (rankbyai.live) is a local AI visibility tool: it asks ChatGPT, Perplexity and Gemini who they recommend from points on a map around a business, next to its Google Maps rank.",
+    ogCard: { title: "7 BrightLocal alternatives · prices checked 1 Dec 2026", footer: "rankbyai.live/alternatives/brightlocal" },
     showSampleGrid: true,
-    table: { caption: "BrightLocal, Local Falcon and RankbyAI side by side", columns: ["rankbyai", "brightlocal", "localfalcon"] },
+    glance: {
+      h2: "BrightLocal alternatives and competitors at a glance", id: "at-a-glance",
+      intro: "Listed A–Z, not ranked. Every price was read on the vendor's own public pricing page on 1 December 2026; plans change, so check before you buy. We make RankbyAI.",
+      table: BRIGHTLOCAL_ALTERNATIVES,
+      method:
+        "How we checked: we opened each vendor's public pricing page on 1 December 2026 and copied the listed price. We did not test every tool. “See their site” means we hold no verified figure. Local Viking's pricing page did not return a price, and Semrush's pricing page lists platform plans rather than a Local toolkit price, so those cells stay “See their site” until someone opens the page and reads the number.",
+      questions: [
+        { h3: "Who are BrightLocal's main competitors?", answer: "Whitespark, Local Falcon, Local Dominator, Localo, Local Viking and Semrush's Local toolkit each cover parts of what BrightLocal does. Semrush's own competitor page names localdominator.co, localo.com and whitespark.ca among the closest (snippet read 1 Dec 2026). None of them is a one-to-one copy of the full suite." },
+        { h3: "Is there a cheaper BrightLocal alternative?", answer: "For one job, often yes. Whitespark's Local Ranking Grids start at $10/mo and Local Falcon Starter at $24.99/mo, versus BrightLocal Track at $41/mo billed monthly for one location (all read 1 Dec 2026). For the full suite (citations, reviews and reports) you would combine tools, and the total depends on locations and scan volume. RankbyAI is {ourOnce} plus scan cost on your own keys or credit packs; use the calculator on our pricing page. Its figures are estimates." },
+        { h3: "Which BrightLocal alternative tracks ChatGPT?", answer: "Local Falcon and RankbyAI both run AI prompts from grid points. BrightLocal's own Local AI Visibility Tracker covers ChatGPT per location and is included in every plan. RankbyAI is not the first or only tool that does this." },
+      ],
+    },
+    table: {
+      caption: "BrightLocal, Local Falcon and RankbyAI side by side", columns: ["rankbyai", "brightlocal", "localfalcon"],
+      priceCheck: {
+        label: "Published price (checked 1 Dec 2026)",
+        footnote:
+          "Every cell about another tool was read on that vendor's own public page; the link under it is the page. Price row checked 1 December 2026; other cells in this table were read on 20 November 2026. Plans and prices change, so check the vendor's page before you decide. “No mention found” means the page we read says nothing about it; “See their site” means we hold no verified information and will not guess. We make RankbyAI.",
+      },
+    },
     afterTable: [{ p: ["See ", { text: "how our audit works", href: "/local-seo-audit" }, " for the checks, evidence and priority order."] }, { p: ["Whitespark sells its grid, rank tracker and citation tools one by one; see ", { text: "how BrightLocal compares with Whitespark", href: "/brightlocal-vs-whitespark" }, "."] }],
     sections: [
       { h2: "What does BrightLocal do well?", body: [
         "BrightLocal is a full local SEO suite: rank tracking on Google and Bing, a Local Search Grid, citation tracking and building, review tools and white-label reporting, in one subscription. Its Local AI Visibility Tracker covers Google AI Overviews, Google AI Mode and ChatGPT, with up to 20 prompts per location, and comes with every plan. If you manage listings and reviews for many locations and want one vendor for all of it, that breadth is its strength.",
         "RankbyAI does not manage citations or reviews. It measures, audits and reports.",
       ] },
-      { h2: "What does RankbyAI do differently?", body: [
+      // The eyebrow keeps the old H1's wording on the page.
+      { h2: "What does RankbyAI do differently?", eyebrow: "Without the monthly plan", body: [
         { list: [
           "A lifetime seat. One payment while the lifetime deal is open, no plan tiers by number of locations.",
           "Scans at cost on your own keys, with the estimate shown before you run and the actual cost after.",
@@ -146,16 +193,23 @@ export const SEO_PAGES: SeoPage[] = [
         "Many agencies will use both: a suite for listings, and a grid tool for proof.",
       ] },
       { h2: "Other BrightLocal alternatives", body: [
-        "Other BrightLocal alternatives cover parts of the suite: Local Falcon for map grids and AI on a grid, Local Viking for Google Business Profile management with a GeoGrid, and Semrush's Local toolkit inside the Semrush platform. For prices, see our BrightLocal pricing page, with the figures we read on BrightLocal's site and their date.",
+        { p: [
+          "The comparison table above lists seven BrightLocal alternatives A–Z, with the price we read on each vendor's page on 1 December 2026. Local Falcon is the closest match for map grids and AI on a grid. Local Viking focuses on Google Business Profile management with a GeoGrid. Semrush's Local toolkit sits inside a wider Semrush subscription. For BrightLocal's own prices, see our ",
+          { text: "BrightLocal pricing", href: "/blog/brightlocal-pricing" },
+          " page, with the figures we read on BrightLocal's site and their date.",
+        ] },
       ] },
     ],
     faqs: [
       { q: "Does BrightLocal track AI visibility?", a: "Yes. BrightLocal's Local AI Visibility Tracker is included in its Track, Manage and Grow plans and covers Google AI Overviews, Google AI Mode and ChatGPT. RankbyAI is not the first or only tool that does this." },
       { q: "Is RankbyAI cheaper than BrightLocal?", a: "It depends on your volume. RankbyAI is a one-time payment plus what your API vendors charge for the scans you run; BrightLocal is a monthly or yearly plan priced by number of locations. Use the calculator on our pricing page with your own number of clients and prompts. Its results are estimates from published vendor prices." },
       { q: "Does RankbyAI build citations or manage reviews?", a: "No. RankbyAI measures AI and Maps visibility, audits a business against its competitors and produces reports and fix lists. You apply the fixes yourself or with your own tools." },
+      { q: "What is the best BrightLocal alternative?", a: "There isn't one best option; pick by the job. For Maps grids, Local Falcon or Local Dominator. For separate local tools, Whitespark. For AI answers next to Maps ranks, RankbyAI (ours). If you need citations and reviews on one bill, staying on BrightLocal may be simpler." },
+      { q: "Who are BrightLocal's competitors?", a: "Whitespark, Local Falcon, Local Dominator, Localo, Local Viking and Semrush's Local toolkit each cover parts of BrightLocal's suite. None of them is a one-to-one copy. Semrush's competitor page names localdominator.co, localo.com and whitespark.ca among the closest." },
+      { q: "Is there a cheaper alternative to BrightLocal?", a: "For a single job, often yes. On 1 December 2026 Whitespark's Local Ranking Grids started at $10/mo and Local Falcon Starter at $24.99/mo, versus BrightLocal Track at $41/mo billed monthly for one location. A full suite of citations, reviews and reports usually means combining tools, so compare the total for your locations and scan volume." },
     ],
     related: ["/pricing", "/blog/brightlocal-pricing", "/local-falcon-vs-brightlocal", "/alternatives/local-falcon", "/ai-visibility-tracker"],
-    updated: "2026-11-26", published: FIRST,
+    updated: "2026-12-01", published: FIRST,
   },
   {
     path: "/alternatives/local-viking", group: "alternatives", slug: "local-viking", eyebrow: "Alternatives",

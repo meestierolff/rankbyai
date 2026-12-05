@@ -774,8 +774,9 @@ export const SEO_PAGES: SeoPage[] = [
   // ───────────────────────── blog ─────────────────────────
   {
     path: "/blog/semrush-map-rank-tracker", group: "blog", slug: "semrush-map-rank-tracker", eyebrow: "Explainer",
-    title: "Semrush Map Rank Tracker: What It Does and Doesn't",
-    description: "What Semrush Map Rank Tracker measures, what it costs as published by Semrush, how a map grid differs from an AI recommendation grid, and when you need each.",
+    // Without the " | RankbyAI" suffix: with it the title runs well past ~580 px (5 Dec 2026).
+    title: "Semrush Map Rank Tracker: Pricing, Limits & an AI Grid Alternative", titleAbsolute: true,
+    description: "What Semrush Map Rank Tracker measures, what it costs, and what a map grid can't show: where ChatGPT, Perplexity and Gemini recommend a business. Free 9-point check.",
     h1: "Semrush Map Rank Tracker: what it does, and what a map grid cannot tell you",
     answer:
       "Semrush Map Rank Tracker shows where a business ranks on Google Maps for a keyword at points across an area, drawn as a heatmap. It answers “where do we appear on the map?”. It does not answer “who do AI assistants recommend here?”, which is a separate measurement with its own grid.",

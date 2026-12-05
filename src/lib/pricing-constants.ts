@@ -182,6 +182,25 @@ export const PACKS = {
 export type PackKey = keyof typeof PACKS;
 
 /**
+ * LLM Boost (/llm-boost): a done-for-you service for one location and up to three search terms, paid once
+ * through a Stripe Payment Link (env LLM_BOOST_PAYMENT_LINK). Scope and prices from the offer of 4 Dec 2026.
+ * The add-ons are listed on the page as text; they are not sold online.
+ */
+export const LLM_BOOST = {
+  priceUsd: 249,
+  searchTerms: 3,
+  aiGrid: 5,
+  mapsGrid: 11,
+  radiusMiles: 10,
+  buyerQuestions: 10,
+  directories: 10,
+  pitches: 5,
+  rescanDays: 30,
+  planBusinessDays: "3–5",
+  addOns: { extraLocationUsd: 149, extraRescanUsd: 29 },
+} as const;
+
+/**
  * Credits per action (brief 10.3). A Maps grid costs at least `maps_grid`; a large grid costs more,
  * by the rule in src/lib/cost/credits.ts (scanCreditsFor), which every credit figure goes through.
  */

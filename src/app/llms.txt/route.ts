@@ -6,7 +6,8 @@ import { legalEnv, publicEnv } from "@/lib/env";
 import { fmtPrice, formatClosesAt } from "@/lib/ladder";
 import { getOfferCached } from "@/lib/offer";
 import { hasRegionalPages } from "@/lib/regional";
-import { MAPS_GRID_RANGE, PACKS, REFUND_DAYS } from "@/lib/pricing-constants";
+import { LLM_BOOST_PAGE, LLM_BOOST_PATH } from "@/lib/llm-boost";
+import { LLM_BOOST, MAPS_GRID_RANGE, PACKS, REFUND_DAYS } from "@/lib/pricing-constants";
 import { seoPage } from "@/lib/seo-pages";
 import { STATIC_PAGES } from "@/lib/site-pages";
 
@@ -45,13 +46,14 @@ Scans run through official APIs only (DataForSEO for Google Maps results, OpenAI
 - One payment, no subscription. ${pricing}
 - ${open ? `Optional included-scan packs: ${packs}. Credits never expire.` : `Included-scan packs (${packs}) are coming soon and not on sale yet; today every scan needs the customer's own DataForSEO login and at least one AI key.`}
 - ${REFUND_DAYS}-day refund, no questions. API vendor fees for scans already run cannot be refunded.
+- LLM Boost (${site}${LLM_BOOST_PATH}), a done-for-you service: ${LLM_BOOST_PAGE.price} for one location and up to ${LLM_BOOST.searchTerms} search terms. A baseline AI grid (ChatGPT, Perplexity, Gemini) and Google Maps grid, Google Business Profile fixes, indexing (Bing, Brave Search, Google Search Console), up to ${LLM_BOOST.directories} directory listings, up to ${LLM_BOOST.pitches} editor pitches, an on-page Fix Kit, and a re-scan after ${LLM_BOOST.rescanDays} days. No guaranteed position or mention.
 - Free check: a 3×3 grid of points up to 10 miles from a business in each direction (3 to 25 miles, the visitor chooses), on three AI engines plus the Google Maps rank at the same points, without an account and without a card, at ${site}/#free-check. One per person; results are shown only to the browser that ran them.
 
 ## What it is not
 - Not affiliated with or endorsed by OpenAI, Perplexity, Google or DataForSEO.
 - Not the first or only AI visibility grid tool. Local Falcon runs AI visibility on its geo-grid and BrightLocal tracks AI visibility per location. RankbyAI differs in how you pay (once, API usage at cost) and in bulk prospect reports.
 - Not a brand-level AI-visibility platform. Peec AI, Profound, Otterly.AI and Semrush's AI Visibility Toolkit track how AI search mentions a brand across more engines and countries; RankbyAI measures local answers point by point on a map grid, next to the Google Maps rank, and does not replace their enterprise features or Semrush as a suite.
-- It does not guarantee rankings or AI recommendations, and it does not contact businesses or send email for its users.
+- It does not guarantee rankings or AI recommendations. The software does not contact businesses or send email for its users; in the optional LLM Boost service, each editor pitch is sent only after the buyer approves it.
 
 ${entity ? `## BrightLocal and Whitespark
 ${entity} Dated comparison of the two, with each vendor's prices and the day they were read: ${site}${vsWhitespark!.path}

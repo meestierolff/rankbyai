@@ -11,6 +11,7 @@ import { Footer } from "@/components/marketing/footer";
 import { Header } from "@/components/marketing/header";
 import { Hero } from "@/components/marketing/hero";
 import { LandingView } from "@/components/marketing/landing-view";
+import { LlmBoostBand } from "@/components/marketing/llm-boost-band";
 import { OfferProvider } from "@/components/marketing/offer-context";
 import { Pricing } from "@/components/marketing/pricing";
 import { RealDataLink } from "@/components/marketing/real-data";
@@ -66,6 +67,7 @@ export default async function HomePage() {
           <HowItWorks packsOpen={packs} />
           <Testimonials />
           <Pricing costs={costs} packsOpen={packs} />
+          <LlmBoostBand />
           <Compare costs={costs} />
           <Calculator />
           <Faq items={faq} />

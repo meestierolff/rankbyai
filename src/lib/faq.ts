@@ -63,7 +63,7 @@ export function buildFaq(offer: Offer | null, { packsOpen }: { packsOpen: boolea
     },
     {
       q: "Do you contact businesses or send emails?",
-      a: "No. RankbyAI never contacts the businesses in your reports and never sends email on your behalf. Exports are for your own outreach, which you must keep compliant with the laws that apply to you.",
+      a: "No. The RankbyAI software never contacts the businesses in your reports and never sends email on your behalf. Exports are for your own outreach, which you must keep compliant with the laws that apply to you. The one exception is the optional done-for-you LLM Boost: there we send pitches to editors, each only after you approve it.",
     },
     {
       q: "What if I don't like it?",

@@ -55,8 +55,16 @@ const nextConfig: NextConfig = {
         { key: "Cache-Control", value: "public, max-age=300" },
       ],
     },
+    // The free check page itself is indexable (its metadata says index, follow, and it is in the
+    // sitemap). A result is private to the browser that ran it, so the page is never cached.
+    // `:path*` would also match "/free-check" itself, so the noindex rule uses `:path+`: only the
+    // pages under it (run, unsubscribe) stay out of search.
     {
-      source: "/free-check/:path*",
+      source: "/free-check",
+      headers: [{ key: "Cache-Control", value: "private, no-store" }],
+    },
+    {
+      source: "/free-check/:path+",
       headers: [
         { key: "Cache-Control", value: "private, no-store" },
         { key: "X-Robots-Tag", value: "noindex" },

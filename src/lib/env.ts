@@ -206,4 +206,13 @@ export const miscEnv = {
       .filter(Boolean),
   /** TURNSTILE_SITE_KEY (brief name) is server-rendered into the widget; it is a public value. */
   turnstileSiteKey: () => process.env.TURNSTILE_SITE_KEY || process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || "",
+  /**
+   * LLM_BOOST_PAYMENT_LINK: the Stripe Payment Link behind "Get the LLM Boost" on /llm-boost. Only an https
+   * URL is used; anything else means "not set" and the page offers an email instead. /llm-boost is
+   * prerendered, so a new value shows after the next deploy.
+   */
+  llmBoostPaymentLink: () => {
+    const v = (process.env.LLM_BOOST_PAYMENT_LINK || "").trim();
+    return /^https:\/\/[^\s"<>]+$/.test(v) ? v : "";
+  },
 };

@@ -3,9 +3,19 @@
  * repository (merged work, by the date it went live), rewritten for customers: no internal fixes,
  * listings or tooling. Only things that are live go under "shipped". Add an entry with each release.
  */
+import { PITCH_TIERS } from "@/lib/pitch/rules";
+
 export interface Release { date: string; title: string; items: string[] }
-/** An item that is only true while a switch is on: scan packs are listed as shipped only while they are on sale. */
-type Item = string | { text: string; when: "packs" };
+/** What is on sale in this deployment (lib/availability). */
+export interface SaleState { packsOpen: boolean; pitchOpen: boolean }
+type Switch = "packs" | "pitch";
+/**
+ * An item that is only true while a switch is on: scan packs and the pitch plan are listed as shipped only
+ * while they are on sale, so /roadmap and /pricing cannot disagree.
+ */
+type Item = string | { text: string; when: Switch };
+const isOn = (s: Switch, state: SaleState) => (s === "packs" ? state.packsOpen : state.pitchOpen);
+const { pitch_10: P10, pitch_30: P30 } = PITCH_TIERS;
 interface Entry { date: string; title: string; items: Item[] }
 
 const ENTRIES: Entry[] = [
@@ -17,6 +27,10 @@ const ENTRIES: Entry[] = [
       "Results and reports lead with the gap: where the business is not named, and who is named instead.",
       { text: "Scan packs ($19 for 25 credits, $59 for 100) run on our API keys and no longer need lifetime access. A pack bought from a free check starts the full grid for that business right away.", when: "packs" },
       "Prospect reports cover a 10-mile area by default (you choose 2 to 25 miles), with a 7×7 Google Maps grid.",
+      {
+        text: `Pitch plan: ready-to-send white-label prospect reports every month ($${P10.priceUsd} for ${P10.reports}, $${P30.priceUsd} for ${P30.reports}), each with its email teaser and image. You send them; we never contact anyone.`,
+        when: "pitch",
+      },
     ],
   },
   {
@@ -84,16 +98,17 @@ const ENTRIES: Entry[] = [
 ];
 
 /** What shipped, as true today: items behind a switch are left out while it is off. */
-export function shipped(state: { packsOpen: boolean }): Release[] {
+export function shipped(state: SaleState): Release[] {
   return ENTRIES.map((e) => ({
     date: e.date, title: e.title,
-    items: e.items.flatMap((i) => (typeof i === "string" ? [i] : i.when === "packs" && state.packsOpen ? [i.text] : [])),
+    items: e.items.flatMap((i) => (typeof i === "string" ? [i] : isOn(i.when, state) ? [i.text] : [])),
   }));
 }
 
-/** The next three things, in order. Not dated: each ships when it works. */
-export const NEXT: { title: string; detail: string }[] = [
+/** What we build next, in order. Not dated: each ships when it works. `until`: listed only while that switch is off. */
+const NEXT: { title: string; detail: string; until?: Switch }[] = [
   {
+    until: "pitch",
     title: "Pitch plan: ready-to-send prospect reports every month",
     detail: "Tell us your niches and area once. Each month you get a set of white-label reports on local businesses with a visible gap, each with its email teaser and image. You send them; we never contact anyone.",
   },
@@ -106,3 +121,7 @@ export const NEXT: { title: string; detail: string }[] = [
     detail: "Ask Claude the same question at every grid point, next to ChatGPT, Perplexity and Gemini.",
   },
 ];
+
+/** The "Next" list as true on this deployment: something already on sale is not "next". */
+export const next = (state: SaleState): { title: string; detail: string }[] =>
+  NEXT.filter((n) => !(n.until && isOn(n.until, state))).map(({ title, detail }) => ({ title, detail }));

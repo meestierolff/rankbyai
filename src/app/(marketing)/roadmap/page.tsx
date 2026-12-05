@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
 import { ProsePage } from "@/components/marketing/page-shell";
-import { NEXT } from "@/data/roadmap";
-import { changelog } from "@/lib/changelog";
+import { changelog, roadmapNext } from "@/lib/changelog";
 
 export const metadata: Metadata = {
   title: "Changelog and roadmap",
-  description: "What RankbyAI shipped, with dates, and the next three things we are building.",
+  description: "What RankbyAI shipped, with dates, and what we are building next.",
   alternates: { canonical: "/roadmap" },
 };
 
@@ -18,7 +17,7 @@ export default function RoadmapPage() {
     <ProsePage eyebrow="Changelog" title="What shipped, and what is next" updated={day(releases[0].date)} intro="Everything below is live, with the date it went live. The list at the top is what we are building next, in order.">
       <h2>Next</h2>
       <ol>
-        {NEXT.map((n) => (
+        {roadmapNext().map((n) => (
           <li key={n.title}><strong>{n.title}.</strong> {n.detail}</li>
         ))}
       </ol>

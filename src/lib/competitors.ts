@@ -56,6 +56,8 @@ const BL = {
 const SR = { local: "https://www.semrush.com/pricing/local/", localFeatures: "https://www.semrush.com/features/local-seo/", ai: "https://www.semrush.com/pricing/ai/", mcp: "https://www.semrush.com/mcp/", plans: "https://www.semrush.com/pricing/seo-ai-search/" };
 const PEEC = { pricing: "https://peec.ai/pricing", agencies: "https://peec.ai/pricing-agencies", changelog: "https://peec.ai/changelog" };
 const PROFOUND = { pricing: "https://www.tryprofound.com/pricing", mcp: "https://www.tryprofound.com/features/mcp", agencies: "https://www.tryprofound.com/solutions/agencies" };
+/** Profound's pricing page, for links in running text (/blog/profound-pricing). */
+export const PROFOUND_PRICING_URL = PROFOUND.pricing;
 const OTTERLY = { pricing: "https://otterly.ai/pricing", home: "https://otterly.ai/" };
 const LV = { home: "https://localviking.com/", grid: "https://localviking.com/geogrid-visibility-tracking", roadmap: "https://localviking.com/feature-roadmap", reports: "https://localviking.com/gmb-reporting" };
 
@@ -202,6 +204,71 @@ export const WS = {
 };
 
 /** Read on brightlocal.com and whitespark.ca on 24 Nov 2026, except cells marked with their own date. */
+/**
+ * /blog/profound-pricing: Profound as read on 5 Dec 2026, on BOTH tabs of its pricing page ("For brands" is in
+ * the server HTML; "For agencies" renders only after a click, so a plain fetch misses Agency Enterprise).
+ * Page-only, like the table below: FACTS.profound and the pages built on it are not changed here.
+ */
+export const PROFOUND_PRICING: FactTable = {
+  caption: "Profound and RankbyAI: what is published",
+  checkedOn: "5 Dec 2026",
+  columns: [{ name: "Profound" }, { name: "RankbyAI (ours)", ours: true }],
+  rows: [
+    {
+      label: "Plans listed",
+      cells: [
+        { text: "Two, both “Custom”: Enterprise (“For brands” tab) and Agency Enterprise (“For agencies” tab)", sources: [PROFOUND.pricing] },
+        { text: "One payment while the lifetime deal is open; scans run on your own API keys at the vendors' prices" },
+      ],
+    },
+    { label: "Published price", cells: [{ text: "Not published: “Custom”, “Tailored packages”", sources: [PROFOUND.pricing], unknown: true }, OUR_LIVE_PRICE] },
+    {
+      label: "Agency plan",
+      cells: [
+        { text: "Agency Enterprise, “Custom”, with tailored client and pitch workspaces", sources: [PROFOUND.pricing] },
+        { text: "No separate agency plan: the same product, with white-label reports" },
+      ],
+    },
+    {
+      label: "Free trial",
+      cells: [
+        { text: "Not mentioned on the pricing page; every button books a demo", sources: [PROFOUND.pricing], unknown: true },
+        { text: "A free check of 9 points across a business's area, without an account" },
+      ],
+    },
+    {
+      label: "Answer engines",
+      cells: [
+        { text: "Up to 10: ChatGPT, Perplexity, Google AI Mode, Gemini, DeepSeek, Claude, Google AI Overviews, Exa Search, Muse Spark and Qwen", sources: [PROFOUND.pricing] },
+        { text: "3: ChatGPT, Perplexity and Gemini, through their official APIs" },
+      ],
+    },
+    {
+      label: "Local / map grid",
+      cells: [
+        { text: "Regions are “Custom”; no map grid mentioned", sources: [PROFOUND.pricing], unknown: true },
+        { text: "AI answers at 1×1, 3×3 or 5×5 points around a business, next to its Google Maps rank at the same points" },
+      ],
+    },
+    {
+      label: "Real drawbacks",
+      cells: [
+        { text: "No public price; a demo comes before any figure", sources: [PROFOUND.pricing] },
+        { text: "Only 3 engines; no citation building, listings or review management; scans need your own API keys unless you buy a scan pack" },
+      ],
+    },
+    {
+      label: "API and MCP",
+      cells: [
+        { text: "API on both plans; the MCP server is “available to Enterprise customers”", sources: [PROFOUND.pricing, PROFOUND.mcp] },
+        { text: "REST API and MCP server" },
+      ],
+    },
+  ],
+  footnote:
+    "Profound cells were read on Profound's public pages on 5 December 2026, on both the “For brands” and “For agencies” tabs of its pricing page. Plans change, so check Profound's page before you decide. We make RankbyAI.",
+};
+
 export const BRIGHTLOCAL_VS_WHITESPARK: FactTable = {
   caption: "BrightLocal vs Whitespark (and where RankbyAI fits)",
   checkedOn: "24 Nov 2026",

@@ -15,7 +15,7 @@
  *  - One URL per intent. Close variants are covered in the text and FAQ, and redirect here (next.config.ts).
  */
 import { LOCAL_SEO_AUDIT_PAGE } from "@/lib/local-seo-audit-page";
-import { BRIGHTLOCAL_ALTERNATIVES, BRIGHTLOCAL_VS_WHITESPARK, WS, type FactTable, type Row, type ToolTable, type Vendor } from "@/lib/competitors";
+import { BRIGHTLOCAL_ALTERNATIVES, BRIGHTLOCAL_VS_WHITESPARK, PROFOUND_PRICING, PROFOUND_PRICING_URL, WS, type FactTable, type Row, type ToolTable, type Vendor } from "@/lib/competitors";
 import { MAPS_GRID_RANGE, MAPS_GRID_SIZES } from "@/lib/pricing-constants";
 
 /** Running text: plain, or a link. An href starting with "/" is a page on this site; anything else opens the vendor's page. */
@@ -39,7 +39,11 @@ export interface SeoPage {
   answer: string;
   /** A second opening paragraph, right under `answer`. */
   answerNote?: string;
+  /** Dated, sourced facts listed right under the opening (each item is running text with links). */
+  facts?: Inline[][];
   showSampleGrid?: boolean;
+  /** Caption next to the "Sample data" label under the sample grid, when it differs from the default. */
+  sampleGridCaption?: string;
   /**
    * A section between the sample grid and the main table: one row per tool (lib/competitors.ts), a note on
    * how it was checked, then short answers under H3s. In `questions`, "{ourOnce}" becomes the live price
@@ -52,6 +56,8 @@ export interface SeoPage {
   resultPreview?: { src: string; alt: string; width: number; height: number; caption: string };
   /** When supplied, this is the article's single primary CTA. */
   ctaLabel?: string;
+  /** Where the opening button goes. Default "/#free-check". */
+  ctaHref?: string;
   /** Replaces only the text of the opening button; its arrow and the closing "Run a free check" button stay. */
   heroCtaLabel?: string;
   socialTitle?: string;
@@ -929,35 +935,75 @@ export const SEO_PAGES: SeoPage[] = [
   },
   {
     path: "/blog/profound-pricing", group: "blog", slug: "profound-pricing", eyebrow: "Pricing explained",
-    title: "Profound Pricing: What Is Published, and What Is Not",
-    description: "Profound's pricing as published on its own page: custom Enterprise and Agency plans, retired Starter and Growth plans, and what Enterprise includes.",
-    h1: "Profound pricing: what is published, and what is not",
+    // Refresh spec of 4 Dec 2026, facts re-read on 5 Dec 2026 on both tabs of Profound's pricing page.
+    title: "Profound Pricing (Dec 2026): Custom Only, Old Plans Retired", titleAbsolute: true,
+    description: "Profound lists only custom plans (checked 5 Dec 2026). Why other sites still quote $99, $399 or $499, and what each figure was.",
+    h1: "Profound pricing in December 2026: custom only",
     answer:
-      "Profound pricing is not published for new customers. On 20 November 2026 its pricing page listed one plan for brands, Enterprise, and one for agencies, Agency Enterprise, both at a “Custom” price. The same page says Profound retired its Starter and Growth plans in September 2026, so older figures quoted elsewhere no longer apply to new subscriptions.",
-    table: { caption: "Profound and RankbyAI: what is published", columns: ["profound", "rankbyai"], rows: ["pay", "price", "engines", "aiGrid", "api"] },
+      "Profound does not publish a price. On 5 December 2026 its pricing page lists two plans, Enterprise for brands and Agency Enterprise for agencies, both at a “Custom” price, with no free trial shown. Profound says it retired its Starter and Growth plans in September 2026, so the $399 and $499 prices quoted elsewhere are no longer available to new customers. To get a price you book a demo.",
+    facts: [
+      [{ text: "Profound", href: PROFOUND_PRICING_URL }, " (tryprofound.com), the AI search visibility and AI marketing platform, lists two plans on 5 December 2026, both “Custom”: Enterprise (“Tailored packages”) for brands and Agency Enterprise (“Tailored pricing terms”) for agencies."],
+      ["Enterprise lists AI Marketer credits, a tailored prompt tracking plan, up to 10 answer engines (ChatGPT, Perplexity, Google AI Mode, Gemini, DeepSeek, Claude, Google AI Overviews, Exa Search, Muse Spark and Qwen), daily prompt checks, custom languages and regions, unlimited seats and domains, CSV and JSON exports, an API, SSO/SAML and SOC 2, and support up to a dedicated Slack channel and a specialist with a 24-hour SLA."],
+      ["Its pricing FAQ (“Last updated: November 16, 2026”) says Profound retired its Starter and Growth plans for brands in September 2026, and that the $399 and $499 prices “are no longer available for new subscriptions”."],
+      ["No free trial is shown on the pricing page on 5 December 2026; every button books a demo."],
+      ["Profound Agents are priced on credits, and its FAQ says additional credit thresholds require an Enterprise package."],
+    ],
+    entity: (maker) =>
+      `RankbyAI (rankbyai.live) is a local AI visibility tool${maker ? ` made by ${maker}` : ""}. We make RankbyAI; it is not affiliated with Profound and is not a replacement for enterprise brand tracking.`,
+    showSampleGrid: true,
+    sampleGridCaption: "What RankbyAI shows for one local business. The business and the numbers are fictional.",
+    ctaLabel: "Run a free check on your business →",
+    ctaHref: "/free-check",
+    ctaNote: "Enter a business, its city and its country. Three AI assistants are asked who they recommend at 9 points across the area, next to its Google Maps rank. No sign-up, no card.",
+    ogCard: { title: "Profound pricing, Dec 2026: custom plans only", footer: "Starter and Growth retired Sept 2026 · checked 5 Dec 2026" },
+    factTable: PROFOUND_PRICING,
     sections: [
       { h2: "What does Profound Enterprise include?", body: [
         { list: [
+          "AI Marketer credits for the whole team, and Agents that run on credits.",
           "A tailored prompt tracking plan with daily frequency and unlimited seats.",
           "Up to ten answer engines: ChatGPT, Perplexity, Google AI Mode, Gemini, DeepSeek, Claude, Google AI Overviews, Exa Search, Muse Spark and Qwen.",
-          "Custom regions, an API with CSV and JSON exports, SSO/SAML and SOC 2.",
+          "Custom languages and regions, an API with CSV and JSON exports, SSO/SAML and SOC 2.",
           "The Profound MCP server, available to Enterprise customers.",
         ] },
       ] },
       { h2: "How do you get a price?", body: [
-        "Through Profound's sales team: every call to action on its pricing page leads to a demo. Agencies get a separate Agency Enterprise plan with client workspaces.",
+        "Through Profound's sales team: every call to action on its pricing page leads to a demo. Agencies get a separate Agency Enterprise plan with tailored client workspaces and pitch workspaces.",
+        "Prompts are part of the tailored plan (the page lists “Prompts tracked: Custom”), and Profound's pricing FAQ says it will “notify you as you approach your limit”.",
+      ] },
+      { h2: "Why do other sites quote $99, $399 or $499?", id: "why-other-sites-quote-other-prices", body: [
+        "Because most of those figures describe plans Profound no longer sells. Profound retired its Starter and Growth plans for brands in September 2026, and on 5 December 2026 its own page shows only custom plans. Here is each figure, where it is quoted, and what it was.",
+        { table: {
+          caption: "Profound prices quoted around the web, checked 5 December 2026",
+          columns: ["Figure you may see", "Where it is quoted", "What it refers to", "Status on Profound's page"],
+          rows: [
+            [["$99 a month, “Starter”"], [{ text: "otterly.ai", href: "https://otterly.ai/alternatives/pricing/otterly-vs-profound-pricing/" }, " (“ChatGPT only”, billed yearly: $1,188 a year)"], ["The old Starter plan"], ["Starter retired in September 2026"]],
+            [["$399 a month, “Growth”"], [{ text: "otterly.ai", href: "https://otterly.ai/alternatives/pricing/otterly-vs-profound-pricing/" }, " (3 engines, $4,788 a year)"], ["The old Growth plan for brands"], ["Retired; “no longer available for new subscriptions”"]],
+            [["$499"], [{ text: "Profound's own pricing FAQ", href: PROFOUND_PRICING_URL }], ["A price of the retired Starter and Growth plans (the FAQ names $399 and $499 together)"], ["“No longer available for new subscriptions”"]],
+            [["$332 a month"], [{ text: "surfer.ai", href: "https://surfer.ai/blog/profound-review/" }, " (“Growth plan is billed at $332/month”, 100 prompts on 3 engines; Profound tested in February 2026)"], ["The old Growth plan, as that review describes it"], ["Growth retired in September 2026"]],
+            [["$99 a month + $399 per client workspace"], [{ text: "geoptie.com", href: "https://geoptie.com/blog/profound-review" }, ", ", { text: "zerorank.ai", href: "https://zerorank.ai/blog/best-ai-visibility-tracking-tools-for-agencies" }], ["A self-serve “Agency Growth” plan, as those articles describe it"], ["Not on the page: agencies see only Agency Enterprise, “Custom”"]],
+            [["7-day free trial"], [{ text: "geoptie.com", href: "https://geoptie.com/blog/profound-review" }, ", ", { text: "strategi.is", href: "https://strategi.is/blogs/profound-vs-peec-ai-price-features-and-who-each-suits" }], ["A trial for brands, as those articles describe it"], ["Not mentioned on the pricing page"]],
+            [["$89 a month"], [{ text: "zerorank.ai", href: "https://zerorank.ai/blog/best-ai-visibility-tracking-tools-for-agencies" }], ["ZeroRank's own Starter plan, not a Profound price"], ["Not a Profound figure"]],
+            [["“Custom”"], [{ text: "tryprofound.com/pricing", href: PROFOUND_PRICING_URL }], ["Enterprise and Agency Enterprise"], ["Current"]],
+          ],
+        } },
+        "Each figure was read on its own page on 5 December 2026. Capterra's Profound pricing page refused automated access that day, so it is not in the table. Profound's FAQ names $399 and $499 for the retired plans while otterly.ai lists $99 and $399; we show both as published and do not guess which is right. If a page changes, we update the row with the new date.",
       ] },
       { h2: "How does that compare with a tool you pay once for?", body: [
         "They are different products. Profound is an enterprise platform for brand visibility across many engines. RankbyAI is a local tool: it asks three assistants at points on a map around a business, next to its Google Maps rank, with a published one-time price and scans at your API vendors' prices.",
+        { p: ["If you are comparing tools that do Profound's job, see ", { text: "Profound alternatives", href: "/alternatives/profound" }, " and ", { text: "Peec AI vs Profound", href: "/peec-ai-vs-profound" }, "."] },
       ] },
     ],
     faqs: [
-      { q: "How much does Profound cost per month?", a: "Profound does not publish a price for new customers; its plans are listed as “Custom” (pricing page, 20 November 2026)." },
-      { q: "What happened to Profound's $399 plan?", a: "Its pricing FAQ says Profound retired its Starter and Growth plans for brands in September 2026, and that the $399 and $499 prices are no longer available for new subscriptions." },
-      { q: "Does Profound have a free trial?", a: "We found no mention of a free trial or free plan on its pricing pages; they lead to a demo." },
+      { q: "How much does Profound cost per month?", a: "Profound does not publish a monthly price. On 5 December 2026 its pricing page lists two plans, Enterprise and Agency Enterprise, both at a custom price." },
+      { q: "What happened to Profound's $399 plan?", a: "Its pricing FAQ (last updated 16 November 2026) says Profound retired its Starter and Growth plans for brands in September 2026, and that the $399 and $499 prices are no longer available for new subscriptions." },
+      { q: "Does Profound have a free trial?", a: "Its pricing page does not mention a free trial on 5 December 2026; every button leads to a demo. Some third-party articles describe a 7-day trial; check with Profound." },
+      { q: "Does Profound have an agency plan?", a: "Yes, at a custom price. On 5 December 2026 the “For agencies” tab of its pricing page lists Agency Enterprise, with tailored client and pitch workspaces. Articles that quote $99 a month plus $399 per client describe a self-serve Agency Growth plan that is no longer on the page." },
+      { q: "Why do some sites say Profound starts at $99?", a: "They describe Profound's old Starter plan. otterly.ai, read on 5 December 2026, still lists Starter at $99 a month billed yearly; Profound says it retired its Starter and Growth plans in September 2026." },
+      { q: "Is RankbyAI a cheaper Profound?", a: "No. They do different jobs. Profound is an enterprise platform tracking a brand across up to ten AI engines. RankbyAI checks what ChatGPT, Perplexity and Gemini say about a local business at points on a map, next to its Google Maps rank, for a one-time price." },
     ],
-    related: ["/alternatives/profound", "/peec-ai-vs-profound", "/blog/peec-ai-pricing", "/pricing"],
-    updated: UPDATED,
+    related: ["/alternatives/profound", "/peec-ai-vs-profound", "/blog/peec-ai-pricing", "/blog/otterly-pricing", "/ai-visibility-tracker", "/pricing"],
+    updated: "2026-12-06", published: UPDATED,
   },
   {
     path: "/blog/otterly-pricing", group: "blog", slug: "otterly-pricing", eyebrow: "Pricing explained",

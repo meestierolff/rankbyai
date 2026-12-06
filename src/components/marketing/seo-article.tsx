@@ -53,6 +53,11 @@ export async function SeoArticle({ page }: { page: SeoPage }) {
           {page.showSampleAudit ? <AuditSample /> : null}
           <p className="text-lead m-0">{page.answer}</p>
           {page.answerNote ? <p className="text-lead m-0">{page.answerNote}</p> : null}
+          {page.facts ? (
+            <ul className="m-0 flex list-disc flex-col gap-2 pl-5 text-[16px] leading-relaxed text-fg-2">
+              {page.facts.map((parts, i) => <li key={i}><InlineText parts={parts} /></li>)}
+            </ul>
+          ) : null}
           {page.resultPreview ? (
             <figure className="m-0 flex flex-col gap-3">
               <Image src={page.resultPreview.src} alt={page.resultPreview.alt} width={page.resultPreview.width} height={page.resultPreview.height} sizes="(max-width: 868px) calc(100vw - 48px), 820px" preload className="h-auto w-full rounded-2xl border border-border" />
@@ -60,7 +65,7 @@ export async function SeoArticle({ page }: { page: SeoPage }) {
             </figure>
           ) : null}
           <div className="flex flex-wrap items-center gap-4">
-            <CtaLink href="/#free-check" size="md" arrow={!page.ctaLabel} className={heroLabel ? "h-auto max-w-full whitespace-normal text-left" : undefined}>{heroLabel ?? "Run a free check"}</CtaLink>
+            <CtaLink href={page.ctaHref ?? "/#free-check"} size="md" arrow={!page.ctaLabel} className={heroLabel ? "h-auto max-w-full whitespace-normal text-left" : undefined}>{heroLabel ?? "Run a free check"}</CtaLink>
             {!page.showSampleAudit ? <Link href="/pricing" className="text-[15px] font-medium text-fg underline underline-offset-[3px]">See pricing</Link> : null}
           </div>
           {page.ctaNote ? <p className="-mt-2 mb-0 max-w-[640px] text-[14px] leading-normal text-muted-foreground">{page.ctaNote}</p> : null}
@@ -72,7 +77,7 @@ export async function SeoArticle({ page }: { page: SeoPage }) {
         {page.showSampleGrid ? (
           <figure className="m-0 flex flex-col gap-3">
             <div className="overflow-hidden rounded-2xl border border-border bg-bg-alt p-[clamp(12px,2vw,24px)] pb-0"><AiGridMock /></div>
-            <figcaption className="flex items-center gap-2 text-[13px] text-dim"><SampleTag /> What a local AI grid looks like. The business and the numbers are fictional.</figcaption>
+            <figcaption className="flex items-center gap-2 text-[13px] text-dim"><SampleTag /> {page.sampleGridCaption ?? "What a local AI grid looks like. The business and the numbers are fictional."}</figcaption>
           </figure>
         ) : null}
 

@@ -3,10 +3,10 @@ import { seoPage } from "@/lib/seo-pages";
 
 const page = seoPage("/blog/profound-pricing")!;
 
-export const alt = page.h1;
+export const alt = page.ogCard?.title ?? page.h1;
 export const size = OG_SIZE;
 export const contentType = "image/png";
 
 export default function Image() {
-  return ogCard({ eyebrow: page.eyebrow, title: page.h1 });
+  return ogCard({ eyebrow: page.eyebrow, title: page.ogCard?.title ?? page.h1, footer: page.ogCard?.footer });
 }
